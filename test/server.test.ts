@@ -177,4 +177,55 @@ describe('createItflowServer safety tiers and module profiles', () => {
       await harness.close();
     }
   });
+
+  it('registers docs module tools with safety tier filtering and executes end-to-end calls', async () => {
+    const { fetchImpl } = createMockFetch(() => ({
+      body: {
+        success: 'True',
+        count: 1,
+        data: [{ asset_id: '7', asset_name: 'srv-01' }],
+      },
+    }));
+
+    const harness = await connectTestClient(makeConfig({ modules: ['docs'] }), fetchImpl);
+    try {
+      const { tools } = await harness.mcpClient.listTools();
+      const names = new Set(tools.map((t) => t.name));
+
+      // Read + Tier 1 write tools from all 7 docs resources present
+      expect(names.has('itflow_list_assets')).toBe(true);
+      expect(names.has('itflow_create_asset')).toBe(true);
+      expect(names.has('itflow_renew_software')).toBe(true);
+      expect(names.has('itflow_set_software_seats')).toBe(true);
+      expect(names.has('itflow_list_domains')).toBe(true);
+      expect(names.has('itflow_list_certificates')).toBe(true);
+      expect(names.has('itflow_list_networks')).toBe(true);
+      expect(names.has('itflow_list_services')).toBe(true);
+      expect(names.has('itflow_create_document')).toBe(true);
+
+      // Tier 3 destructive deletes hidden by default
+      expect(names.has('itflow_delete_asset')).toBe(false);
+      expect(names.has('itflow_delete_software')).toBe(false);
+      expect(names.has('itflow_delete_domain')).toBe(false);
+      expect(names.has('itflow_delete_certificate')).toBe(false);
+      expect(names.has('itflow_delete_network')).toBe(false);
+      expect(names.has('itflow_delete_service')).toBe(false);
+      expect(names.has('itflow_delete_document')).toBe(false);
+
+      // Other modules excluded
+      expect(names.has('itflow_list_clients')).toBe(false);
+      expect(names.has('itflow_list_tickets')).toBe(false);
+
+      const res = await harness.mcpClient.callTool({
+        name: 'itflow_get_asset',
+        arguments: { asset_id: 7 },
+      });
+      expect(res.isError).toBeFalsy();
+      expect(res.structuredContent).toEqual({
+        item: { asset_id: '7', asset_name: 'srv-01' },
+      });
+    } finally {
+      await harness.close();
+    }
+  });
 });

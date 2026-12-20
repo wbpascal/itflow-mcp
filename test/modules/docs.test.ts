@@ -1,0 +1,357 @@
+import { describe, expect, it } from 'vitest';
+import { ItflowClient } from '../../src/client.js';
+import { docsModuleTools } from '../../src/modules/docs/index.js';
+import { createMockFetch } from '../helpers/mock-fetch.js';
+
+function findTool(name: string) {
+  const tool = docsModuleTools.find((t) => t.name === name);
+  if (!tool) throw new Error(`Missing tool ${name}`);
+  return tool;
+}
+
+function makeCtx(client: ItflowClient) {
+  return {
+    client,
+    safety: { readOnly: false, allowExternalActions: false, allowDestructive: true },
+  };
+}
+
+describe('docs module tools', () => {
+  it('excludes Credential Vault tools and enforces unique names, module tag, and tier invariants', () => {
+    const names = new Set<string>();
+    for (const tool of docsModuleTools) {
+      expect(tool.module).toBe('docs');
+      expect(names.has(tool.name)).toBe(false);
+      names.add(tool.name);
+      expect(tool.name).not.toMatch(/credential|login|password/i);
+
+      if (tool.name.startsWith('itflow_list_') || tool.name.startsWith('itflow_get_')) {
+        expect(tool.tier).toBe('read');
+      } else if (tool.name.startsWith('itflow_delete_')) {
+        expect(tool.tier).toBe('destructive');
+      } else {
+        expect(tool.tier).toBe('write');
+      }
+    }
+    expect(docsModuleTools.length).toBe(51);
+  });
+
+  it('routes asset reads, creates (with specs/contacts), updates, and lifecycle endpoints', async () => {
+    const { fetchImpl, requests } = createMockFetch((req) => {
+      if (req.parsedUrl.pathname.endsWith('read.php')) {
+        return {
+          body: {
+            success: 'True',
+            count: 1,
+            data: [{ asset_id: '42', asset_name: 'fw-01', asset_serial: 'SN123' }],
+          },
+        };
+      }
+      if (req.parsedUrl.pathname.endsWith('create.php')) {
+        return {
+          body: {
+            success: 'True',
+            count: '1',
+            asset_specs_not_kept: ['unknown_spec'],
+            data: [{ insert_id: 42 }],
+          },
+        };
+      }
+      return { body: { success: 'True', count: 1 } };
+    });
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+    const ctx = makeCtx(client);
+
+    const listed = await findTool('itflow_list_assets').handler(
+      { client_id: 5, asset_serial: 'SN123', limit: 10, offset: 0 },
+      ctx,
+    );
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/assets/read.php');
+    expect(requests[0]!.parsedUrl.searchParams.get('client_id')).toBe('5');
+    expect(requests[0]!.parsedUrl.searchParams.get('asset_serial')).toBe('SN123');
+    expect(listed.items).toHaveLength(1);
+
+    const created = await findTool('itflow_create_asset').handler(
+      {
+        client_id: 5,
+        asset_name: 'fw-01',
+        asset_type: 'Firewall',
+        asset_ip: '10.0.0.1',
+        asset_contact_ids: [3, 4],
+        asset_specs: { ports: 8, unknown_spec: 'x' },
+      },
+      ctx,
+    );
+    expect(requests[1]!.parsedUrl.pathname).toBe('/api/v1/assets/create.php');
+    expect(requests[1]!.body).toEqual({
+      client_id: 5,
+      asset_name: 'fw-01',
+      asset_type: 'Firewall',
+      asset_ip: '10.0.0.1',
+      asset_contact_ids: [3, 4],
+      asset_specs: { ports: 8, unknown_spec: 'x' },
+    });
+    expect(created).toEqual({ insert_id: 42, asset_specs_not_kept: ['unknown_spec'] });
+
+    await findTool('itflow_update_asset').handler(
+      { client_id: 5, asset_id: 42, asset_uri_2: 'https://ilo.example.com' },
+      ctx,
+    );
+    expect(requests[2]!.parsedUrl.pathname).toBe('/api/v1/assets/update.php');
+    expect(requests[2]!.body).toEqual({
+      client_id: 5,
+      asset_id: 42,
+      asset_uri_2: 'https://ilo.example.com',
+    });
+
+    await findTool('itflow_archive_asset').handler({ client_id: 5, asset_id: 42 }, ctx);
+    await findTool('itflow_unarchive_asset').handler({ client_id: 5, asset_id: 42 }, ctx);
+    await findTool('itflow_delete_asset').handler({ client_id: 5, asset_id: 42 }, ctx);
+    expect(requests[3]!.parsedUrl.pathname).toBe('/api/v1/assets/archive.php');
+    expect(requests[4]!.parsedUrl.pathname).toBe('/api/v1/assets/unarchive.php');
+    expect(requests[5]!.parsedUrl.pathname).toBe('/api/v1/assets/delete.php');
+  });
+
+  it('handles software creation, renewal, seat assignment, and input validation', async () => {
+    const { fetchImpl, requests } = createMockFetch((req) => {
+      if (req.parsedUrl.pathname.endsWith('create.php')) {
+        return { body: { success: 'True', count: '1', data: [{ insert_id: 11 }] } };
+      }
+      if (req.parsedUrl.pathname.endsWith('renew.php')) {
+        return { body: { success: 'True', count: 1, software_expire: '2028-06-30' } };
+      }
+      if (req.parsedUrl.pathname.endsWith('seats.php')) {
+        return {
+          body: {
+            success: 'True',
+            count: 1,
+            added: ['Alice'],
+            removed: ['Bob'],
+            warning: '',
+          },
+        };
+      }
+      return { body: { success: 'True', count: 1 } };
+    });
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+    const ctx = makeCtx(client);
+
+    await findTool('itflow_create_software').handler(
+      {
+        client_id: 5,
+        software_name: 'Microsoft 365',
+        software_seats: 25,
+        software_favorite: true,
+        software_keys: ['KEY-1', 'KEY-2'],
+      },
+      ctx,
+    );
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/software/create.php');
+    expect(requests[0]!.body).toEqual({
+      client_id: 5,
+      software_name: 'Microsoft 365',
+      software_seats: 25,
+      software_favorite: 1,
+      software_keys: 'KEY-1\nKEY-2',
+    });
+
+    await expect(
+      findTool('itflow_renew_software').handler({ software_id: 11 }, ctx),
+    ).rejects.toThrow(/renew_term|renew_date/);
+
+    const renewed = await findTool('itflow_renew_software').handler(
+      { software_id: 11, renew_term: '1y', purchase_reference: 'PO-99' },
+      ctx,
+    );
+    expect(requests[1]!.parsedUrl.pathname).toBe('/api/v1/software/renew.php');
+    expect(requests[1]!.body).toEqual({
+      software_id: 11,
+      renew_term: '1y',
+      purchase_reference: 'PO-99',
+    });
+    expect(renewed).toEqual({ count: 1, software_expire: '2028-06-30' });
+
+    await expect(
+      findTool('itflow_set_software_seats').handler({ software_id: 11 }, ctx),
+    ).rejects.toThrow(/asset_ids|contact_ids/);
+
+    const seats = await findTool('itflow_set_software_seats').handler(
+      { software_id: 11, client_id: 5, asset_ids: [1, 2], contact_ids: [8] },
+      ctx,
+    );
+    expect(requests[2]!.parsedUrl.pathname).toBe('/api/v1/software/seats.php');
+    expect(requests[2]!.body).toEqual({
+      software_id: 11,
+      client_id: 5,
+      asset_ids: [1, 2],
+      contact_ids: [8],
+    });
+    expect(seats).toEqual({ count: 1, added: ['Alice'], removed: ['Bob'], warning: '' });
+  });
+
+  it('maps domain, certificate, and network tools to their ITFlow endpoints', async () => {
+    const { fetchImpl, requests } = createMockFetch((req) => {
+      if (req.parsedUrl.pathname.endsWith('create.php')) {
+        return { body: { success: 'True', count: '1', data: [{ insert_id: 7 }] } };
+      }
+      return { body: { success: 'True', count: 1 } };
+    });
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+    const ctx = makeCtx(client);
+
+    await findTool('itflow_create_domain').handler(
+      {
+        client_id: 5,
+        domain_name: 'example.com',
+        domain_auto_renew: true,
+        domain_registrar: 2,
+      },
+      ctx,
+    );
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/domains/create.php');
+    expect(requests[0]!.body).toEqual({
+      client_id: 5,
+      domain_name: 'example.com',
+      domain_auto_renew: 1,
+      domain_registrar: 2,
+    });
+
+    await expect(
+      findTool('itflow_create_certificate').handler({ client_id: 5 }, ctx),
+    ).rejects.toThrow(/certificate_name|certificate_domain|certificate_public_key/);
+
+    await findTool('itflow_create_certificate').handler(
+      {
+        client_id: 5,
+        certificate_domain: 'portal.example.com:8443',
+        certificate_favorite: false,
+        certificate_domain_ids: [7],
+      },
+      ctx,
+    );
+    expect(requests[1]!.parsedUrl.pathname).toBe('/api/v1/certificates/create.php');
+    expect(requests[1]!.body).toEqual({
+      client_id: 5,
+      certificate_domain: 'portal.example.com:8443',
+      certificate_favorite: 0,
+      certificate_domain_ids: [7],
+    });
+
+    await findTool('itflow_create_network').handler(
+      {
+        client_id: 5,
+        network_name: 'Corp LAN',
+        network: '10.10.0.0/24',
+        network_vlan: 10,
+        network_gateway: '10.10.0.1',
+      },
+      ctx,
+    );
+    expect(requests[2]!.parsedUrl.pathname).toBe('/api/v1/networks/create.php');
+    expect(requests[2]!.body).toEqual({
+      client_id: 5,
+      network_name: 'Corp LAN',
+      network: '10.10.0.0/24',
+      network_vlan: 10,
+      network_gateway: '10.10.0.1',
+    });
+  });
+
+  it('omits review_due when false on list_services and validates document creation content', async () => {
+    const { fetchImpl, requests } = createMockFetch((req) => {
+      if (req.parsedUrl.pathname.endsWith('read.php')) {
+        return { body: { success: 'True', count: 0, data: [] } };
+      }
+      if (req.parsedUrl.pathname.endsWith('create.php')) {
+        return { body: { success: 'True', count: '1', data: [{ insert_id: 99 }] } };
+      }
+      return { body: { success: 'True', count: 1 } };
+    });
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+    const ctx = makeCtx(client);
+
+    // review_due: false MUST omit the query parameter because ITFlow checks isset($_GET['review_due'])
+    await findTool('itflow_list_services').handler(
+      { client_id: 5, review_due: false, archived: true },
+      ctx,
+    );
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/services/read.php');
+    expect(requests[0]!.parsedUrl.searchParams.has('review_due')).toBe(false);
+    expect(requests[0]!.parsedUrl.searchParams.get('archived')).toBe('1');
+
+    await findTool('itflow_list_services').handler({ review_due: true }, ctx);
+    expect(requests[1]!.parsedUrl.searchParams.get('review_due')).toBe('1');
+
+    await findTool('itflow_create_service').handler(
+      {
+        client_id: 5,
+        service_name: 'Microsoft 365 Email',
+        service_importance: 'High',
+        service_review_interval: 6,
+      },
+      ctx,
+    );
+    expect(requests[2]!.parsedUrl.pathname).toBe('/api/v1/services/create.php');
+    expect(requests[2]!.body).toEqual({
+      client_id: 5,
+      service_name: 'Microsoft 365 Email',
+      service_importance: 'High',
+      service_review_interval: 6,
+    });
+
+    await expect(
+      findTool('itflow_create_document').handler(
+        { client_id: 5, document_name: 'Empty Doc', document_markdown: '   ' },
+        ctx,
+      ),
+    ).rejects.toThrow(/document_markdown|document_content/);
+
+    await findTool('itflow_create_document').handler(
+      {
+        client_id: 5,
+        document_name: 'Runbook',
+        document_markdown: '# Runbook\nRestart service.',
+        document_folder_id: 2,
+      },
+      ctx,
+    );
+    expect(requests[3]!.parsedUrl.pathname).toBe('/api/v1/documents/create.php');
+    expect(requests[3]!.body).toEqual({
+      client_id: 5,
+      document_name: 'Runbook',
+      document_markdown: '# Runbook\nRestart service.',
+      document_folder_id: 2,
+    });
+
+    await findTool('itflow_update_document').handler(
+      {
+        client_id: 5,
+        document_id: 99,
+        document_content: '<p>Updated HTML</p>',
+      },
+      ctx,
+    );
+    expect(requests[4]!.parsedUrl.pathname).toBe('/api/v1/documents/update.php');
+    expect(requests[4]!.body).toEqual({
+      client_id: 5,
+      document_id: 99,
+      document_content: '<p>Updated HTML</p>',
+    });
+  });
+});

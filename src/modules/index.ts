@@ -1,13 +1,13 @@
 import type { ModuleName } from '../config.js';
 import type { ToolDefinition } from '../tooling.js';
 import { clientsModuleTools } from './clients/index.js';
+import { docsModuleTools } from './docs/index.js';
 import { supportModuleTools } from './support/index.js';
 
 export const MODULE_TOOLS: Record<ModuleName, readonly ToolDefinition[]> = {
   clients: clientsModuleTools,
   support: supportModuleTools,
-  // Populated in Milestone 2 (#2)
-  docs: [],
+  docs: docsModuleTools,
   // Populated in Milestone 3 (#3)
   billing: [],
   contracts: [],

@@ -176,3 +176,13 @@ export function toItflowFlag(value: boolean | undefined): 0 | 1 | undefined {
   }
   return value ? 1 : 0;
 }
+
+export const isoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD date')
+  .optional();
+
+export const isoDateOrEmptySchema = z
+  .string()
+  .regex(/^$|^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD date or empty string')
+  .optional();

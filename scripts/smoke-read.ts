@@ -39,6 +39,13 @@ const READ_CHECKS: ReadonlyArray<{ label: string; endpoint: string }> = [
   { label: 'tickets', endpoint: 'tickets/read.php' },
   { label: 'ticket_replies', endpoint: 'ticket_replies/read.php' },
   { label: 'projects', endpoint: 'projects/read.php' },
+  { label: 'assets', endpoint: 'assets/read.php' },
+  { label: 'software', endpoint: 'software/read.php' },
+  { label: 'domains', endpoint: 'domains/read.php' },
+  { label: 'certificates', endpoint: 'certificates/read.php' },
+  { label: 'networks', endpoint: 'networks/read.php' },
+  { label: 'services', endpoint: 'services/read.php' },
+  { label: 'documents', endpoint: 'documents/read.php' },
 ];
 
 async function main(): Promise<void> {
