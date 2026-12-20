@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ItflowClient } from '../src/client.js';
+import type { ItflowConfig } from '../src/config.js';
+import { createItflowServer } from '../src/server.js';
+import { createMockFetch } from './helpers/mock-fetch.js';
+
+function makeConfig(overrides: Partial<ItflowConfig> = {}): ItflowConfig {
+  return {
+    baseUrl: 'https://itflow.hyperneon.io',
+    apiKey: 'test-key',
+    modules: ['clients', 'support'],
+    safety: {
+      readOnly: false,
+      allowExternalActions: false,
+      allowDestructive: false,
+    },
+    timeoutMs: 5000,
+    ...overrides,
+  };
+}
+
+async function connectTestClient(config: ItflowConfig, fetchImpl?: typeof fetch) {
+  const itflowClient = new ItflowClient({
+    baseUrl: config.baseUrl,
+    apiKey: config.apiKey,
+    fetchImpl,
+  });
+
+  const created = createItflowServer({ config, client: itflowClient });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+  const mcpClient = new Client({ name: 'test-client', version: '0.0.1' });
+  await Promise.all([
+    created.server.connect(serverTransport),
+    mcpClient.connect(clientTransport),
+  ]);
+
+  return {
+    mcpClient,
+    created,
+    close: async () => {
+      await mcpClient.close();
+      await created.server.close();
+    },
+  };
+}
+
+describe('createItflowServer safety tiers and module profiles', () => {
+  it('registers Read + Tier 1 writes by default and hides Tier 2/3 tools', async () => {
+    const harness = await connectTestClient(makeConfig());
+    try {
+      const { tools } = await harness.mcpClient.listTools();
+      const names = new Set(tools.map((t) => t.name));
+
+      // Read + Tier 1 present
+      expect(names.has('itflow_list_clients')).toBe(true);
+      expect(names.has('itflow_create_ticket')).toBe(true);
+      expect(names.has('itflow_add_ticket_internal_note')).toBe(true);
+      expect(names.has('itflow_add_ticket_cc')).toBe(true);
+
+      // Tier 2 External Actions hidden by default
+      expect(names.has('itflow_send_ticket_public_reply')).toBe(false);
+      expect(names.has('itflow_add_ticket_cc_and_notify')).toBe(false);
+
+      // Tier 3 Destructive deletes hidden by default
+      expect(names.has('itflow_delete_client')).toBe(false);
+      expect(names.has('itflow_delete_ticket')).toBe(false);
+      expect(names.has('itflow_delete_project')).toBe(false);
+
+      // Verify annotations
+      const listClients = tools.find((t) => t.name === 'itflow_list_clients')!;
+      expect(listClients.annotations?.readOnlyHint).toBe(true);
+      expect(listClients.annotations?.destructiveHint).toBe(false);
+
+      const createTicket = tools.find((t) => t.name === 'itflow_create_ticket')!;
+      expect(createTicket.annotations?.readOnlyHint).toBe(false);
+      expect(createTicket.annotations?.destructiveHint).toBe(false);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('exposes only read tools when readOnly is enabled (even if destructive/external flags are true)', async () => {
+    const harness = await connectTestClient(
+      makeConfig({
+        safety: {
+          readOnly: true,
+          allowExternalActions: true,
+          allowDestructive: true,
+        },
+      }),
+    );
+
+    try {
+      const { tools } = await harness.mcpClient.listTools();
+      expect(tools.length).toBeGreaterThan(0);
+      for (const tool of tools) {
+        expect(tool.annotations?.readOnlyHint).toBe(true);
+      }
+      expect(tools.some((t) => t.name === 'itflow_create_client')).toBe(false);
+      expect(tools.some((t) => t.name === 'itflow_delete_client')).toBe(false);
+      expect(tools.some((t) => t.name === 'itflow_send_ticket_public_reply')).toBe(false);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('registers External Actions and Destructive deletes when explicitly opted in', async () => {
+    const harness = await connectTestClient(
+      makeConfig({
+        safety: {
+          readOnly: false,
+          allowExternalActions: true,
+          allowDestructive: true,
+        },
+      }),
+    );
+
+    try {
+      const { tools } = await harness.mcpClient.listTools();
+      const publicReply = tools.find((t) => t.name === 'itflow_send_ticket_public_reply');
+      const deleteTicket = tools.find((t) => t.name === 'itflow_delete_ticket');
+
+      expect(publicReply).toBeDefined();
+      expect(publicReply?.annotations?.openWorldHint).toBe(true);
+      expect(publicReply?.annotations?.destructiveHint).toBe(false);
+
+      expect(deleteTicket).toBeDefined();
+      expect(deleteTicket?.annotations?.destructiveHint).toBe(true);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('filters tools by configured modules and returns structuredContent and errors properly', async () => {
+    const { fetchImpl } = createMockFetch((req) => {
+      if (req.parsedUrl.searchParams.get('client_id') === '404') {
+        return {
+          body: {
+            success: 'False',
+            message: 'No resource (for this client and company) with the specified parameter(s).',
+          },
+        };
+      }
+      return {
+        body: {
+          success: 'True',
+          count: 1,
+          data: [{ client_id: '12', client_name: 'Acme' }],
+        },
+      };
+    });
+
+    const harness = await connectTestClient(makeConfig({ modules: ['clients'] }), fetchImpl);
+    try {
+      const { tools } = await harness.mcpClient.listTools();
+      expect(tools.some((t) => t.name === 'itflow_list_clients')).toBe(true);
+      expect(tools.some((t) => t.name === 'itflow_list_tickets')).toBe(false);
+
+      const ok = await harness.mcpClient.callTool({
+        name: 'itflow_get_client',
+        arguments: { client_id: 12 },
+      });
+      expect(ok.isError).toBeFalsy();
+      expect(ok.structuredContent).toEqual({
+        item: { client_id: '12', client_name: 'Acme' },
+      });
+
+      const missing = await harness.mcpClient.callTool({
+        name: 'itflow_get_client',
+        arguments: { client_id: 404 },
+      });
+      expect(missing.isError).toBe(true);
+    } finally {
+      await harness.close();
+    }
+  });
+});

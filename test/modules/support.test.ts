@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import { ItflowClient } from '../../src/client.js';
+import { supportModuleTools } from '../../src/modules/support/index.js';
+import { createMockFetch } from '../helpers/mock-fetch.js';
+
+function findTool(name: string) {
+  const tool = supportModuleTools.find((t) => t.name === name);
+  if (!tool) throw new Error(`Missing tool ${name}`);
+  return tool;
+}
+
+describe('support module tools', () => {
+  const ctxFor = (client: ItflowClient) => ({
+    client,
+    safety: { readOnly: false, allowExternalActions: true, allowDestructive: true },
+  });
+
+  it('keeps itflow_create_ticket free of external customer notifications', async () => {
+    const { fetchImpl, requests } = createMockFetch(() => ({
+      body: {
+        success: 'True',
+        count: '1',
+        ticket_reference: 'TCK-101',
+        data: [{ insert_id: 101 }],
+      },
+    }));
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+
+    await findTool('itflow_create_ticket').handler(
+      { client_id: 3, ticket_subject: 'VPN down', ticket_priority: 'High' },
+      ctxFor(client),
+    );
+    expect(requests[0]!.body).toMatchObject({
+      client_id: 3,
+      ticket_subject: 'VPN down',
+      ticket_priority: 'High',
+      ticket_notify: 0,
+    });
+
+    await findTool('itflow_create_ticket').handler(
+      { client_id: 3, ticket_subject: 'Alert', ticket_notify: 'agents' },
+      ctxFor(client),
+    );
+    expect(requests[1]!.body).toMatchObject({
+      ticket_notify: 'agents',
+    });
+  });
+
+  it('structurally splits internal notes (Tier 1) from public replies (Tier 2)', async () => {
+    const { fetchImpl, requests } = createMockFetch(() => ({
+      body: { success: 'True', count: '1', data: [{ insert_id: 77 }] },
+    }));
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+
+    const internalTool = findTool('itflow_add_ticket_internal_note');
+    const publicTool = findTool('itflow_send_ticket_public_reply');
+
+    expect(internalTool.tier).toBe('write');
+    expect(publicTool.tier).toBe('external');
+
+    await internalTool.handler(
+      { ticket_id: 10, client_id: 3, ticket_reply: 'Checked logs' },
+      ctxFor(client),
+    );
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/ticket_replies/create.php');
+    expect(requests[0]!.body).toEqual({
+      ticket_id: 10,
+      client_id: 3,
+      ticket_reply: 'Checked logs',
+      ticket_reply_type: 'Internal',
+    });
+
+    await publicTool.handler(
+      { ticket_id: 10, client_id: 3, ticket_reply: 'Issue fixed!', ticket_status: 4 },
+      ctxFor(client),
+    );
+    expect(requests[1]!.body).toEqual({
+      ticket_id: 10,
+      client_id: 3,
+      ticket_reply: 'Issue fixed!',
+      ticket_reply_type: 'Public',
+      ticket_status: 4,
+    });
+  });
+
+  it('enforces CC notification separation and remove_ticket_cc argument requirements', async () => {
+    const { fetchImpl, requests } = createMockFetch((req) => {
+      if (req.parsedUrl.pathname.endsWith('create.php')) {
+        return {
+          body: {
+            success: 'True',
+            count: '1',
+            added: [{ ticket_cc_id: 5, ticket_cc_email: 'cc@example.com', ticket_cc_vendor: 0 }],
+            notified: 0,
+            data: [{ insert_id: 5 }],
+          },
+        };
+      }
+      return { body: { success: 'True', count: 1 } };
+    });
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+
+    const silentCc = findTool('itflow_add_ticket_cc');
+    const notifyCc = findTool('itflow_add_ticket_cc_and_notify');
+    expect(silentCc.tier).toBe('write');
+    expect(notifyCc.tier).toBe('external');
+
+    await silentCc.handler(
+      { ticket_id: 10, ticket_cc_email: 'cc@example.com' },
+      ctxFor(client),
+    );
+    expect(requests[0]!.body).toMatchObject({ ticket_cc_notify: 0 });
+
+    await notifyCc.handler(
+      { ticket_id: 10, ticket_cc_email: ['cc@example.com'] },
+      ctxFor(client),
+    );
+    expect(requests[1]!.body).toMatchObject({ ticket_cc_notify: 1 });
+
+    await expect(
+      findTool('itflow_remove_ticket_cc').handler({}, ctxFor(client)),
+    ).rejects.toThrow(/ticket_cc_id/);
+  });
+
+  it('routes project lifecycle tools to their exact ITFlow endpoints', async () => {
+    const { fetchImpl, requests } = createMockFetch((req) => {
+      if (req.parsedUrl.pathname.endsWith('create.php')) {
+        return {
+          body: {
+            success: 'True',
+            count: '1',
+            project_reference: 'PRJ-5',
+            tickets_raised: 3,
+            data: [{ insert_id: 5 }],
+          },
+        };
+      }
+      return { body: { success: 'True', count: 1, tickets_raised: 2 } };
+    });
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+
+    const created = await findTool('itflow_create_project').handler(
+      { project_name: 'Firewall Refresh', project_template_id: 2, assign_to_manager: true },
+      ctxFor(client),
+    );
+    expect(created).toEqual({ insert_id: 5, project_reference: 'PRJ-5', tickets_raised: 3 });
+    expect(requests[0]!.body).toMatchObject({
+      project_name: 'Firewall Refresh',
+      client_id: 0,
+      project_template_id: 2,
+      assign_to_manager: 1,
+    });
+
+    await findTool('itflow_apply_project_template').handler(
+      { project_id: 5, project_template_id: 2 },
+      ctxFor(client),
+    );
+    expect(requests[1]!.parsedUrl.pathname).toBe('/api/v1/projects/apply_template.php');
+
+    await findTool('itflow_complete_project').handler({ project_id: 5 }, ctxFor(client));
+    expect(requests[2]!.parsedUrl.pathname).toBe('/api/v1/projects/complete.php');
+  });
+});

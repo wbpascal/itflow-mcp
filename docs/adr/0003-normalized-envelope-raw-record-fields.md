@@ -1,0 +1,3 @@
+# Normalized response envelopes with raw ITFlow record fields
+
+ITFlow's `api/v1/` endpoints return string booleans (`"success": "True"`/`"False"`), always wrap `data` in an array even for single-ID lookups, and omit total counts during pagination (`limit`/`offset`). `itflow-mcp` normalizes the outer envelope into `{ count, limit, offset, has_more, items }` (or `{ item }` for single-record gets) and turns `"success": "False"` into an MCP error (`isError: true`) surfacing ITFlow's `message`, while leaving inner record fields in ITFlow's exact snake_case column names (`client_id`, `ticket_subject`, `asset_serial`). This avoids fragile per-field camelCase remapping across ~28 schema-less PHP endpoints and preserves 1:1 parity with ITFlow's own API documentation.

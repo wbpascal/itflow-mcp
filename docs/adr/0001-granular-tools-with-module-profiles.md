@@ -1,0 +1,3 @@
+# Granular flat tools with configurable module profiles
+
+ITFlow's `api/v1/` spans ~25–28 resource types across CRM, Support, IT Documentation, Billing, and Operations. Exposing all actions as granular tools at once produces 100+ tools and bloats LLM context, while collapsing them into multiplexed domain tools requires large `oneOf`/`anyOf` discriminated unions that hurt tool-calling reliability across MCP clients and blur read/write annotations. We will implement granular, flat-schema tools for each resource and gate which groups are registered at runtime via configurable module profiles (`ITFLOW_MODULES`), keeping tool schemas simple, MCP `readOnlyHint`/`destructiveHint` annotations exact, and active context bounded.

@@ -1,0 +1,90 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { ItflowApiError, ItflowClient } from '../src/client.js';
+import { parseConfig } from '../src/config.js';
+
+function loadDotEnv(filePath: string): Record<string, string> {
+  if (!existsSync(filePath)) {
+    return {};
+  }
+  const env: Record<string, string> = {};
+  const lines = readFileSync(filePath, 'utf8').split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) {
+      continue;
+    }
+    const eqIndex = line.indexOf('=');
+    if (eqIndex === -1) {
+      continue;
+    }
+    const key = line.slice(0, eqIndex).trim();
+    let value = line.slice(eqIndex + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    env[key] = value;
+  }
+  return env;
+}
+
+const READ_CHECKS: ReadonlyArray<{ label: string; endpoint: string }> = [
+  { label: 'clients', endpoint: 'clients/read.php' },
+  { label: 'contacts', endpoint: 'contacts/read.php' },
+  { label: 'locations', endpoint: 'locations/read.php' },
+  { label: 'vendors', endpoint: 'vendors/read.php' },
+  { label: 'tickets', endpoint: 'tickets/read.php' },
+  { label: 'ticket_replies', endpoint: 'ticket_replies/read.php' },
+  { label: 'projects', endpoint: 'projects/read.php' },
+];
+
+async function main(): Promise<void> {
+  const dotEnv = loadDotEnv(resolve(process.cwd(), '.env'));
+  const mergedEnv: Record<string, string | undefined> = {
+    ...dotEnv,
+    ...process.env,
+    ITFLOW_READ_ONLY: 'true',
+  };
+
+  const parsed = parseConfig(mergedEnv, []);
+  if (parsed.kind !== 'config') {
+    return;
+  }
+
+  const { config } = parsed;
+  const client = new ItflowClient({
+    baseUrl: config.baseUrl,
+    apiKey: config.apiKey,
+    timeoutMs: config.timeoutMs,
+  });
+
+  console.error(`Running read-only live smoke test against ${config.baseUrl} ...`);
+
+  let failures = 0;
+  for (const check of READ_CHECKS) {
+    try {
+      const res = await client.list(check.endpoint, { limit: 2, offset: 0 });
+      console.error(
+        `  [OK]   ${check.label.padEnd(16)} count=${res.count} has_more=${res.has_more}`,
+      );
+    } catch (error) {
+      failures += 1;
+      const detail = error instanceof ItflowApiError ? error.message : String(error);
+      console.error(`  [FAIL] ${check.label.padEnd(16)} ${detail}`);
+    }
+  }
+
+  if (failures > 0) {
+    console.error(`\nSmoke test completed with ${failures} failure(s).`);
+    process.exit(1);
+  }
+  console.error('\nAll read-only smoke checks passed.');
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+});

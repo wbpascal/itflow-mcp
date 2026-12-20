@@ -1,0 +1,319 @@
+export const MODULE_NAMES = [
+  'clients',
+  'support',
+  'docs',
+  'billing',
+  'contracts',
+  'ops',
+] as const;
+
+export type ModuleName = (typeof MODULE_NAMES)[number];
+
+export const DEFAULT_MODULES: readonly ModuleName[] = [
+  'clients',
+  'support',
+  'docs',
+];
+
+export const DEFAULT_TIMEOUT_MS = 30_000;
+
+export interface SafetyPolicy {
+  readOnly: boolean;
+  allowExternalActions: boolean;
+  allowDestructive: boolean;
+}
+
+export interface ItflowConfig {
+  baseUrl: string;
+  apiKey: string;
+  modules: ModuleName[];
+  safety: SafetyPolicy;
+  timeoutMs: number;
+}
+
+export type CliControlAction = 'help' | 'version';
+
+export type ParseCliResult =
+  | { kind: 'control'; action: CliControlAction }
+  | { kind: 'config'; config: ItflowConfig };
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+interface CliOverrides {
+  url?: string;
+  modules?: string;
+  readOnly?: boolean;
+  allowExternalActions?: boolean;
+  allowDestructive?: boolean;
+  timeoutMs?: string;
+  control?: CliControlAction;
+}
+
+function parseCliArgs(argv: readonly string[]): CliOverrides {
+  const overrides: CliOverrides = {};
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]!;
+
+    if (arg === '--help' || arg === '-h') {
+      overrides.control = 'help';
+      return overrides;
+    }
+    if (arg === '--version' || arg === '-v') {
+      overrides.control = 'version';
+      return overrides;
+    }
+
+    if (arg === '--read-only') {
+      overrides.readOnly = true;
+      continue;
+    }
+    if (arg === '--no-read-only') {
+      overrides.readOnly = false;
+      continue;
+    }
+    if (arg === '--allow-external-actions') {
+      overrides.allowExternalActions = true;
+      continue;
+    }
+    if (arg === '--no-allow-external-actions') {
+      overrides.allowExternalActions = false;
+      continue;
+    }
+    if (arg === '--allow-destructive') {
+      overrides.allowDestructive = true;
+      continue;
+    }
+    if (arg === '--no-allow-destructive') {
+      overrides.allowDestructive = false;
+      continue;
+    }
+
+    const [flag, inlineValue] = splitFlagValue(arg);
+    const readValue = (): string => {
+      if (inlineValue !== undefined) {
+        return inlineValue;
+      }
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('-')) {
+        throw new ConfigError(`Flag ${flag} requires a value.`);
+      }
+      i += 1;
+      return next;
+    };
+
+    if (flag === '--url') {
+      overrides.url = readValue();
+      continue;
+    }
+    if (flag === '--modules') {
+      overrides.modules = readValue();
+      continue;
+    }
+    if (flag === '--timeout-ms') {
+      overrides.timeoutMs = readValue();
+      continue;
+    }
+
+    throw new ConfigError(
+      `Unknown CLI flag "${arg}". Run with --help to see supported options.`,
+    );
+  }
+
+  return overrides;
+}
+
+function splitFlagValue(arg: string): [string, string | undefined] {
+  const eqIndex = arg.indexOf('=');
+  if (eqIndex === -1) {
+    return [arg, undefined];
+  }
+  return [arg.slice(0, eqIndex), arg.slice(eqIndex + 1)];
+}
+
+function parseBooleanEnv(
+  name: string,
+  raw: string | undefined,
+  fallback: boolean,
+): boolean {
+  if (raw === undefined || raw.trim() === '') {
+    return fallback;
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1' || normalized === 'yes') {
+    return true;
+  }
+  if (normalized === 'false' || normalized === '0' || normalized === 'no') {
+    return false;
+  }
+  throw new ConfigError(
+    `Invalid boolean value for ${name}: "${raw}". Use true/false or 1/0.`,
+  );
+}
+
+export function normalizeBaseUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (trimmed === '') {
+    throw new ConfigError(
+      'Missing ITFLOW_URL. Set ITFLOW_URL (or pass --url) to your self-hosted ITFlow Instance URL (e.g. https://itflow.hyperneon.io).',
+    );
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new ConfigError(
+      `Invalid ITFLOW_URL "${trimmed}". Must be a valid http:// or https:// URL.`,
+    );
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new ConfigError(
+      `Invalid ITFLOW_URL protocol "${parsed.protocol}". Use https:// (or http:// for local development).`,
+    );
+  }
+
+  parsed.search = '';
+  parsed.hash = '';
+
+  let pathname = parsed.pathname.replace(/\/+$/, '');
+  if (pathname.endsWith('/api/v1')) {
+    pathname = pathname.slice(0, -'/api/v1'.length);
+  }
+
+  return `${parsed.origin}${pathname}`;
+}
+
+export function parseModules(raw: string | undefined): ModuleName[] {
+  if (raw === undefined || raw.trim() === '') {
+    return [...DEFAULT_MODULES];
+  }
+
+  const tokens = raw
+    .split(',')
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part.length > 0);
+
+  if (tokens.length === 0) {
+    return [...DEFAULT_MODULES];
+  }
+
+  const result: ModuleName[] = [];
+  const validSet = new Set<string>(MODULE_NAMES);
+
+  for (const token of tokens) {
+    if (token === 'all') {
+      return [...MODULE_NAMES];
+    }
+    if (!validSet.has(token)) {
+      throw new ConfigError(
+        `Unknown module "${token}" in ITFLOW_MODULES. Valid modules: ${MODULE_NAMES.join(', ')}, all.`,
+      );
+    }
+    const mod = token as ModuleName;
+    if (!result.includes(mod)) {
+      result.push(mod);
+    }
+  }
+
+  return result;
+}
+
+function parseTimeoutMs(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === '') {
+    return DEFAULT_TIMEOUT_MS;
+  }
+  const value = Number(raw.trim());
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new ConfigError(
+      `Invalid ITFLOW_TIMEOUT_MS "${raw}". Must be a positive integer in milliseconds.`,
+    );
+  }
+  return value;
+}
+
+export function parseConfig(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  argv: readonly string[] = [],
+): ParseCliResult {
+  const cli = parseCliArgs(argv);
+  if (cli.control !== undefined) {
+    return { kind: 'control', action: cli.control };
+  }
+
+  const baseUrl = normalizeBaseUrl(cli.url ?? env.ITFLOW_URL ?? '');
+
+  const apiKey = (env.ITFLOW_API_KEY ?? '').trim();
+  if (apiKey === '') {
+    throw new ConfigError(
+      'Missing ITFLOW_API_KEY. Set ITFLOW_API_KEY in the environment to an ITFlow API Key.',
+    );
+  }
+
+  const modules = parseModules(cli.modules ?? env.ITFLOW_MODULES);
+  const timeoutMs = parseTimeoutMs(cli.timeoutMs ?? env.ITFLOW_TIMEOUT_MS);
+
+  const readOnly =
+    cli.readOnly ?? parseBooleanEnv('ITFLOW_READ_ONLY', env.ITFLOW_READ_ONLY, false);
+  const allowExternalActions =
+    cli.allowExternalActions ??
+    parseBooleanEnv(
+      'ITFLOW_ALLOW_EXTERNAL_ACTIONS',
+      env.ITFLOW_ALLOW_EXTERNAL_ACTIONS,
+      false,
+    );
+  const allowDestructive =
+    cli.allowDestructive ??
+    parseBooleanEnv(
+      'ITFLOW_ALLOW_DESTRUCTIVE',
+      env.ITFLOW_ALLOW_DESTRUCTIVE,
+      false,
+    );
+
+  return {
+    kind: 'config',
+    config: {
+      baseUrl,
+      apiKey,
+      modules,
+      safety: {
+        readOnly,
+        allowExternalActions,
+        allowDestructive,
+      },
+      timeoutMs,
+    },
+  };
+}
+
+export const CLI_HELP_TEXT = `Usage: itflow-mcp [options]
+
+MCP server for self-hosted ITFlow instances (stdio transport).
+
+Environment variables:
+  ITFLOW_URL                     Required. Base URL of your ITFlow Instance (e.g. https://itflow.hyperneon.io)
+  ITFLOW_API_KEY                 Required. API Key sent via X-API-Key header
+  ITFLOW_MODULES                 Comma-separated modules: ${MODULE_NAMES.join(', ')}, all (default: ${DEFAULT_MODULES.join(',')})
+  ITFLOW_READ_ONLY               Disable all write tools (default: false)
+  ITFLOW_ALLOW_EXTERNAL_ACTIONS  Enable customer-contacting External Actions (default: false)
+  ITFLOW_ALLOW_DESTRUCTIVE       Enable permanent delete tools (default: false)
+  ITFLOW_TIMEOUT_MS              HTTP timeout in ms (default: ${DEFAULT_TIMEOUT_MS})
+
+Options (override environment variables):
+  --url <url>                    Override ITFLOW_URL
+  --modules <list>               Override ITFLOW_MODULES
+  --read-only / --no-read-only   Toggle read-only mode
+  --allow-external-actions       Enable Tier 2 External Actions
+  --no-allow-external-actions    Disable Tier 2 External Actions
+  --allow-destructive            Enable Tier 3 permanent deletes
+  --no-allow-destructive         Disable Tier 3 permanent deletes
+  --timeout-ms <ms>              Override ITFLOW_TIMEOUT_MS
+  -h, --help                     Show this help text
+  -v, --version                  Show version
+`;
