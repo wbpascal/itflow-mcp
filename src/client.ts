@@ -367,9 +367,18 @@ export class ItflowClient {
           ? Number(envelope.count)
           : 1;
 
-    return {
+    const result: MutationResult = {
       count: Number.isFinite(count) ? count : 1,
       ...extractExtraFields(envelope),
     };
+
+    if (typeof envelope.message === 'string' && envelope.message.trim() !== '') {
+      result.message = envelope.message.trim();
+    }
+    if (Array.isArray(envelope.data)) {
+      result.items = envelope.data;
+    }
+
+    return result;
   }
 }

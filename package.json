@@ -2,8 +2,12 @@
   "name": "@wpascal/itflow-mcp",
   "version": "0.1.0",
   "description": "MCP server for self-hosted ITFlow instances",
+  "author": "Pascal Wiedenbeck",
   "license": "MIT",
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=20.0.0"
   },
@@ -23,6 +27,10 @@
     "README.md",
     "LICENSE"
   ],
+  "homepage": "https://github.com/wbpascal/itflow-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/wbpascal/itflow-mcp/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/wbpascal/itflow-mcp.git"
@@ -36,12 +44,14 @@
     "self-hosted"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "smoke:read": "tsx scripts/smoke-read.ts",
-    "dev": "tsx src/cli.ts"
+    "dev": "tsx src/cli.ts",
+    "prepublishOnly": "tsc --noEmit && vitest run && node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.27.1",

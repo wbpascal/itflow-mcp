@@ -46,6 +46,23 @@ const READ_CHECKS: ReadonlyArray<{ label: string; endpoint: string }> = [
   { label: 'networks', endpoint: 'networks/read.php' },
   { label: 'services', endpoint: 'services/read.php' },
   { label: 'documents', endpoint: 'documents/read.php' },
+  { label: 'invoices', endpoint: 'invoices/read.php' },
+  { label: 'recurring_inv', endpoint: 'recurring_invoices/read.php' },
+  { label: 'quotes', endpoint: 'quotes/read.php' },
+  { label: 'payments', endpoint: 'payments/read.php' },
+  { label: 'products', endpoint: 'products/read.php' },
+  { label: 'taxes', endpoint: 'taxes/read.php' },
+  { label: 'expenses', endpoint: 'expenses/read.php' },
+  { label: 'accounts', endpoint: 'accounts/read.php' },
+  { label: 'contracts', endpoint: 'contracts/read.php' },
+  { label: 'calendars', endpoint: 'calendars/read.php' },
+  { label: 'events', endpoint: 'events/read.php' },
+  { label: 'trips', endpoint: 'trips/read.php' },
+  { label: 'tags', endpoint: 'tags/read.php' },
+  { label: 'categories', endpoint: 'categories/read.php' },
+  { label: 'roles', endpoint: 'roles/read.php' },
+  { label: 'agents', endpoint: 'technicians/read.php' },
+  { label: 'agent_time', endpoint: 'technicians/time.php' },
 ];
 
 async function main(): Promise<void> {

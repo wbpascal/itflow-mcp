@@ -152,4 +152,28 @@ describe('ItflowClient', () => {
     expect(err.message).toContain('does not have access to the target client');
     expect(err.message).not.toContain('super-secret-do-not-leak');
   });
+
+  it('preserves advisory message and returned items from mutate responses when present', async () => {
+    const { fetchImpl } = createMockFetch(() => ({
+      body: {
+        success: 'True',
+        count: 2,
+        message: 'Added VIP',
+        data: [{ tag_id: 1, tag_name: 'VIP' }],
+      },
+    }));
+
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+
+    const result = await client.mutate('tags/update.php', { kind: 'client', record_id: 5, tags: ['VIP'] });
+    expect(result).toEqual({
+      count: 2,
+      message: 'Added VIP',
+      items: [{ tag_id: 1, tag_name: 'VIP' }],
+    });
+  });
 });

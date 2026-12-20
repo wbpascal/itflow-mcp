@@ -228,4 +228,87 @@ describe('createItflowServer safety tiers and module profiles', () => {
       await harness.close();
     }
   });
+
+  it('registers billing, contracts, and ops modules with zero duplicate tool names and proper Tier 2/3 gating', async () => {
+    const { fetchImpl } = createMockFetch(() => ({
+      body: {
+        success: 'True',
+        count: 1,
+        data: [{ technician_id: '2', technician_name: 'Alice' }],
+      },
+    }));
+
+    const allModulesConfig = makeConfig({
+      modules: ['clients', 'support', 'docs', 'billing', 'contracts', 'ops'],
+    });
+
+    // Default safety: Read + Tier 1 enabled; Tier 2 and Tier 3 hidden
+    const defaultHarness = await connectTestClient(allModulesConfig, fetchImpl);
+    try {
+      const { tools } = await defaultHarness.mcpClient.listTools();
+      const names = new Set(tools.map((t) => t.name));
+      expect(names.size).toBe(tools.length);
+
+      // Billing, Contracts, Ops Tier 0/1 present
+      expect(names.has('itflow_list_invoices')).toBe(true);
+      expect(names.has('itflow_mark_invoice_sent')).toBe(true);
+      expect(names.has('itflow_create_payment')).toBe(true);
+      expect(names.has('itflow_activate_contract')).toBe(true);
+      expect(names.has('itflow_create_event')).toBe(true);
+      expect(names.has('itflow_list_agents')).toBe(true);
+
+      // Tier 2 External Actions hidden by default
+      expect(names.has('itflow_send_invoice')).toBe(false);
+      expect(names.has('itflow_send_quote')).toBe(false);
+      expect(names.has('itflow_create_payment_and_send_receipt')).toBe(false);
+      expect(names.has('itflow_send_payment_receipt')).toBe(false);
+      expect(names.has('itflow_create_recurring_invoice_and_invoice_now')).toBe(false);
+      expect(names.has('itflow_send_contract_for_signature')).toBe(false);
+      expect(names.has('itflow_send_event_invites')).toBe(false);
+      expect(names.has('itflow_skip_event_occurrence')).toBe(false);
+
+      // Tier 3 Destructive deletes hidden by default
+      expect(names.has('itflow_delete_invoice')).toBe(false);
+      expect(names.has('itflow_delete_contract')).toBe(false);
+      expect(names.has('itflow_delete_event')).toBe(false);
+
+      const agentRes = await defaultHarness.mcpClient.callTool({
+        name: 'itflow_get_agent',
+        arguments: { technician_id: 2 },
+      });
+      expect(agentRes.isError).toBeFalsy();
+      expect(agentRes.structuredContent).toEqual({
+        item: { technician_id: '2', technician_name: 'Alice' },
+      });
+    } finally {
+      await defaultHarness.close();
+    }
+
+    // Opt-in to Tier 2 + Tier 3 across all modules
+    const fullHarness = await connectTestClient(
+      makeConfig({
+        modules: ['clients', 'support', 'docs', 'billing', 'contracts', 'ops'],
+        safety: {
+          readOnly: false,
+          allowExternalActions: true,
+          allowDestructive: true,
+        },
+      }),
+      fetchImpl,
+    );
+    try {
+      const { tools } = await fullHarness.mcpClient.listTools();
+      const names = new Set(tools.map((t) => t.name));
+      expect(names.size).toBe(tools.length);
+
+      expect(names.has('itflow_send_invoice')).toBe(true);
+      expect(names.has('itflow_send_contract_for_signature')).toBe(true);
+      expect(names.has('itflow_send_event_invites')).toBe(true);
+      expect(names.has('itflow_delete_invoice')).toBe(true);
+      expect(names.has('itflow_delete_contract')).toBe(true);
+      expect(names.has('itflow_delete_event')).toBe(true);
+    } finally {
+      await fullHarness.close();
+    }
+  });
 });
