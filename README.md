@@ -192,6 +192,15 @@ All tools return structured JSON (`structuredContent` + formatted text) with a n
 
 ---
 
+## Documentation
+
+- **[User Guide](docs/user-guide.md)** — Least-privilege ITFlow Role setup, MCP client profiles, example prompts, and troubleshooting
+- **[Tools Reference](docs/tools-reference.md)** — Complete catalog of all 217 MCP tools by Module, safety tier, and ITFlow endpoint
+- **[Technical Architecture & Contributor Guide](docs/architecture.md)** — System architecture, envelope normalization, programmatic SDK usage, and adding new tools
+- **[Domain Glossary](CONTEXT.md)** & **[Architecture Decision Records](docs/adr/)** — Canonical vocabulary and design decisions
+
+---
+
 ## Development
 
 ```bash
