@@ -130,6 +130,7 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
    - Operations that email or text Contacts or external guests:
      - `itflow_send_ticket_public_reply`
      - `itflow_add_ticket_cc_and_notify`
+     - `itflow_raise_recurring_ticket_now`
      - `itflow_send_invoice`
      - `itflow_create_recurring_invoice_and_invoice_now`
      - `itflow_send_quote`
@@ -202,6 +203,6 @@ ITFlow requires many entities (Clients, Contacts, Locations, Vendors, Assets, So
 
 ## Further Reading
 
-- [Tools Reference](tools-reference.md) — Complete catalog of all 217 MCP tools by Module and safety tier
+- [Tools Reference](tools-reference.md) — Complete catalog of all 224 MCP tools by Module and safety tier
 - [Technical Architecture & Contributor Guide](architecture.md) — Codebase design, programmatic SDK usage, and adding new tools
 - [Domain Glossary](../CONTEXT.md) — Canonical project terminology

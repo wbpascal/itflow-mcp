@@ -46,7 +46,7 @@ Core design choices are documented in `docs/adr/`:
 │   ├── adr/                      # Architecture Decision Records
 │   ├── agents/                   # Agent workflow conventions
 │   ├── architecture.md           # This document
-│   ├── tools-reference.md        # Complete catalog of all 217 tools
+│   ├── tools-reference.md        # Complete catalog of all 224 tools
 │   └── user-guide.md             # End-user setup & troubleshooting guide
 ├── scripts/
 │   └── smoke-read.ts             # Read-only live smoke check against an ITFlow Instance
@@ -60,7 +60,7 @@ Core design choices are documented in `docs/adr/`:
 │   └── modules/
 │       ├── index.ts              # MODULE_TOOLS registry & getToolsForModules()
 │       ├── clients/              # Clients, Contacts, Locations, Vendors (28 tools)
-│       ├── support/              # Tickets, Ticket Replies, Ticket CCs, Projects (28 tools)
+│       ├── support/              # Tickets, Recurring Tickets, Ticket Replies, Ticket CCs, Projects (35 tools)
 │       ├── docs/                 # Assets, Software, Domains, Certificates, Networks, Services, Documents (51 tools)
 │       ├── billing/              # Invoices, Recurring Invoices, Quotes, Payments, Products, Taxes, Expenses, Accounts (68 tools)
 │       ├── contracts/            # Contracts, Contract Prepaid Hours (16 tools)

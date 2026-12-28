@@ -125,12 +125,12 @@ To keep active tool count bounded for LLM tool-calling reliability, `@wpascal/it
 | Module | Resources Covered | Read | Tier 1 Write | Tier 2 External | Tier 3 Delete | Total |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `clients` | Clients, Contacts, Locations, Vendors | 8 | 16 | 0 | 4 | 28 |
-| `support` | Tickets, Ticket Replies (Internal Notes / Public Replies), Ticket CCs, Projects | 7 | 17 | 2 | 2 | 28 |
+| `support` | Tickets, Recurring Tickets, Ticket Replies (Internal Notes / Public Replies), Ticket CCs, Projects | 9 | 20 | 3 | 3 | 35 |
 | `docs` | Assets, Software, Domains, Certificates, Networks, Services, Documents | 14 | 30 | 0 | 7 | 51 |
 | `billing` | Invoices & Items, Recurring Invoices & Items, Quotes & Items, Payments, Products, Taxes, Expenses, Accounts | 22 | 31 | 5 | 10 | 68 |
 | `contracts` | Contracts (lifecycle, recurring links, signing, hour draws), Prepaid Hours Blocks | 2 | 11 | 1 | 2 | 16 |
 | `ops` | Calendars, Calendar Events, Trips, Tags, Categories, Roles, Agents & Agent Time | 15 | 6 | 2 | 3 | 26 |
-| **`all`** | All six Modules | **68** | **111** | **10** | **28** | **217** |
+| **`all`** | All six Modules | **70** | **114** | **11** | **29** | **224** |
 
 > **Excluded by design:** ITFlow's **Credential Vault** (`credentials/`) requires a separate decryption password and is intentionally not exposed.
 
@@ -155,6 +155,7 @@ ITFlow endpoints that can optionally send external emails are split so an LLM ca
 
 - **Tickets**: `itflow_add_ticket_internal_note` (Tier 1, always `Internal`) vs `itflow_send_ticket_public_reply` (Tier 2, `Public`)
 - **Ticket CCs**: `itflow_add_ticket_cc` (Tier 1, `ticket_cc_notify=0`) vs `itflow_add_ticket_cc_and_notify` (Tier 2, `ticket_cc_notify=1`)
+- **Recurring Tickets**: `itflow_create_recurring_ticket` (Tier 1, schedule only) vs `itflow_raise_recurring_ticket_now` (Tier 2, may email the Client)
 - **Invoices & Quotes**: `itflow_mark_invoice_sent` / `itflow_mark_quote_sent` (Tier 1, no email) vs `itflow_send_invoice` / `itflow_send_quote` (Tier 2, emails Contacts)
 - **Recurring Invoices**: `itflow_create_recurring_invoice` (Tier 1, `invoice_now=0`) vs `itflow_create_recurring_invoice_and_invoice_now` (Tier 2, `invoice_now=1`)
 - **Payments**: `itflow_create_payment` (Tier 1, explicitly sends `email_receipt=0`) vs `itflow_create_payment_and_send_receipt` and `itflow_send_payment_receipt` (Tier 2)
@@ -195,7 +196,7 @@ All tools return structured JSON (`structuredContent` + formatted text) with a n
 ## Documentation
 
 - **[User Guide](docs/user-guide.md)** — Least-privilege ITFlow Role setup, MCP client profiles, example prompts, and troubleshooting
-- **[Tools Reference](docs/tools-reference.md)** — Complete catalog of all 217 MCP tools by Module, safety tier, and ITFlow endpoint
+- **[Tools Reference](docs/tools-reference.md)** — Complete catalog of all 224 MCP tools by Module, safety tier, and ITFlow endpoint
 - **[Technical Architecture & Contributor Guide](docs/architecture.md)** — System architecture, envelope normalization, programmatic SDK usage, and adding new tools
 - **[Domain Glossary](CONTEXT.md)** & **[Architecture Decision Records](docs/adr/)** — Canonical vocabulary and design decisions
 
