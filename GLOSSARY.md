@@ -50,6 +50,10 @@ _Avoid_: Device, machine, host, hardware
 A tracked application or license assigned to a Client or Asset.
 _Avoid_: License, app, application
 
+**Software Key**:
+A per-seat activation key attached to a Software record and optionally handed to Assets or Contacts. Readable through the Software Key tools under the Agent's permissions; not part of the Credential Vault.
+_Avoid_: License key, serial, credential
+
 **Service**:
 A logical business service documented in ITFlow that links Assets, Contacts, Vendors, and Documents.
 _Avoid_: App, system, component
