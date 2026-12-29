@@ -54,7 +54,7 @@ describe('docs module tools', () => {
         expect(tool.tier).toBe('write');
       }
     }
-    expect(docsModuleTools.length).toBe(57);
+    expect(docsModuleTools.length).toBe(62);
   });
 
   it('routes asset reads, creates (with specs/contacts), updates, and lifecycle endpoints', async () => {
@@ -427,5 +427,76 @@ describe('asset note tools', () => {
     expect(accepts('itflow_create_asset_note', note)).toBe(true);
     expect(accepts('itflow_create_asset_note', { ...note, asset_note: '  ' })).toBe(false);
     expect(accepts('itflow_create_asset_note', { ...note, asset_note_type: undefined })).toBe(false);
+  });
+});
+
+describe('network IP tools', () => {
+  it('lists by network_id with paging and gets by ip_id', async () => {
+    const { requests, call } = setup(() => ({
+      body: { success: 'True', count: 1, data: [{ ip_id: '9', ip_address: '10.0.0.9' }] },
+    }));
+
+    await call('itflow_list_network_ips', { network_id: 4, client_id: 5, limit: 100, offset: 100 });
+    expect(requests[0]!.method).toBe('GET');
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/network_ips/read.php');
+    expect(Object.fromEntries(requests[0]!.parsedUrl.searchParams)).toEqual({
+      network_id: '4',
+      client_id: '5',
+      limit: '100',
+      offset: '100',
+    });
+
+    await call('itflow_get_network_ip', { ip_id: 9 });
+    expect(Object.fromEntries(requests[1]!.parsedUrl.searchParams)).toEqual({ ip_id: '9' });
+    expect(accepts('itflow_list_network_ips', { client_id: 5 })).toBe(false);
+  });
+
+  it('documents a run of addresses and passes added and skipped through', async () => {
+    const { requests, call } = setup(() => created({ added: 9, skipped: 2 }));
+    const run = {
+      client_id: 5,
+      network_id: 4,
+      ip_address: '10.0.0.10',
+      ip_range_end: '10.0.0.20',
+      ip_type: 'Reserved',
+      ip_description: 'Printers',
+    };
+    expect(await call('itflow_create_network_ip', run)).toEqual({
+      insert_id: 7,
+      added: 9,
+      skipped: 2,
+    });
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/network_ips/create.php');
+    expect(requests[0]!.body).toEqual(run);
+  });
+
+  it('refuses a Reservation without a MAC or as a range before calling ITFlow', async () => {
+    const { requests, call } = setup(() => created({ added: 1, skipped: 0 }));
+    const reservation = { network_id: 4, ip_address: '10.0.0.10', ip_type: 'Reservation' };
+    const ip_mac = '00:1A:2B:3C:4D:5E';
+
+    await expect(call('itflow_create_network_ip', reservation)).rejects.toThrow(/ip_mac/);
+    await expect(
+      call('itflow_create_network_ip', { ...reservation, ip_mac, ip_range_end: '10.0.0.20' }),
+    ).rejects.toThrow(/ip_range_end/);
+    expect(requests).toHaveLength(0);
+
+    await call('itflow_create_network_ip', { ...reservation, ip_mac });
+    expect(requests[0]!.body).toEqual({ ...reservation, ip_mac });
+  });
+
+  it('updates only sent fields, keeps clearing values, and deletes by ip_id', async () => {
+    const { requests, call } = setup();
+    await call('itflow_update_network_ip', { ip_id: 9, ip_mac: '', ip_hostname: 'nas' });
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/network_ips/update.php');
+    expect(requests[0]!.body).toEqual({ ip_id: 9, ip_mac: '', ip_hostname: 'nas' });
+
+    await call('itflow_delete_network_ip', { client_id: 5, ip_id: 9 });
+    expect(requests[1]!.parsedUrl.pathname).toBe('/api/v1/network_ips/delete.php');
+    expect(requests[1]!.body).toEqual({ client_id: 5, ip_id: 9 });
+
+    expect(accepts('itflow_update_network_ip', { ip_id: 9, ip_type: 'Virtual' })).toBe(true);
+    expect(accepts('itflow_update_network_ip', { ip_id: 9, ip_type: 'DHCP' })).toBe(false);
+    expect(accepts('itflow_update_network_ip', { ip_id: 9, ip_address: '' })).toBe(false);
   });
 });
