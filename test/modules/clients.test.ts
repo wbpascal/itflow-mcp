@@ -45,7 +45,7 @@ function tiersOf(pattern: RegExp) {
 
 describe('clients module tools', () => {
   it('exposes the expected number of uniquely named tools', () => {
-    expect(clientsModuleTools.length).toBe(39);
+    expect(clientsModuleTools.length).toBe(42);
     expect(new Set(clientsModuleTools.map((t) => t.name)).size).toBe(clientsModuleTools.length);
   });
 
