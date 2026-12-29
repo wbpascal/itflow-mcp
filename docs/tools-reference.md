@@ -1,6 +1,6 @@
 # Tools Reference
 
-Complete catalog of all **224 MCP tools** exposed by `@wpascal/itflow-mcp`, organized by Module.
+Complete catalog of all **286 MCP tools** exposed by `@wpascal/itflow-mcp`, organized by Module.
 
 - **Default Modules**: `clients,support,docs`
 - **Default Safety Policy**: Read + Tier 1 (`write`) enabled; Tier 2 (`external`) requires `--allow-external-actions`; Tier 3 (`destructive`) requires `--allow-destructive`; `--read-only` disables all write tiers.
@@ -8,10 +8,10 @@ Complete catalog of all **224 MCP tools** exposed by `@wpascal/itflow-mcp`, orga
 
 ## Jump to Module
 
-- [Clients Module (`clients`)](#clients-module-clients) (28 tools)
-- [Support Module (`support`)](#support-module-support) (35 tools)
-- [IT Documentation Module (`docs`)](#it-documentation-module-docs) (51 tools)
-- [Billing Module (`billing`)](#billing-module-billing) (68 tools)
+- [Clients Module (`clients`)](#clients-module-clients) (39 tools)
+- [Support Module (`support`)](#support-module-support) (42 tools)
+- [IT Documentation Module (`docs`)](#it-documentation-module-docs) (77 tools)
+- [Billing Module (`billing`)](#billing-module-billing) (86 tools)
 - [Contracts Module (`contracts`)](#contracts-module-contracts) (16 tools)
 - [Operations Module (`ops`)](#operations-module-ops) (26 tools)
 
@@ -19,7 +19,7 @@ Complete catalog of all **224 MCP tools** exposed by `@wpascal/itflow-mcp`, orga
 
 ## Clients Module (`clients`)
 
-CRM records: Clients, Contacts, Locations, and Vendors. Included in the default profile.
+CRM records: Clients, Contacts (+ notes), Locations, and Vendors (+ vendor contacts). Included in the default profile.
 
 | Tool | Safety Tier | ITFlow Endpoint | Description |
 | --- | --- | --- | --- |
@@ -37,6 +37,12 @@ CRM records: Clients, Contacts, Locations, and Vendors. Included in the default 
 | `itflow_archive_contact` | Tier 1 (`write`) | `POST contacts/archive.php` | Archive an active ITFlow Contact (reversible via itflow_unarchive_contact). |
 | `itflow_unarchive_contact` | Tier 1 (`write`) | `POST contacts/unarchive.php` | Restore an archived ITFlow Contact. |
 | `itflow_delete_contact` | Tier 3 (`destructive`) | `POST contacts/delete.php` | Permanently delete an archived ITFlow Contact. Irreversible; ITFlow requires the Contact to be archived first. |
+| `itflow_list_contact_notes` | Read | `GET contact_notes/read.php` | List the notes kept on a specific ITFlow Contact, newest first. Includes archived notes, which have contact_note_archived_at set. |
+| `itflow_get_contact_note` | Read | `GET contact_notes/read.php` | Fetch a single ITFlow Contact note (active or archived) by contact_note_id. |
+| `itflow_create_contact_note` | Tier 1 (`write`) | `POST contact_notes/create.php` | Record a note on an ITFlow Contact, authored by the API Key Agent. Notes cannot be edited afterwards, only archived and then deleted. |
+| `itflow_archive_contact_note` | Tier 1 (`write`) | `POST contact_notes/archive.php` | Archive an active ITFlow Contact note (reversible via itflow_unarchive_contact_note). |
+| `itflow_unarchive_contact_note` | Tier 1 (`write`) | `POST contact_notes/unarchive.php` | Restore an archived ITFlow Contact note. |
+| `itflow_delete_contact_note` | Tier 3 (`destructive`) | `POST contact_notes/delete.php` | Permanently delete an archived ITFlow Contact note. Irreversible; ITFlow requires the note to be archived first. |
 | `itflow_list_locations` | Read | `GET locations/read.php` | List active (non-archived) ITFlow Locations, optionally filtered by client_id. |
 | `itflow_get_location` | Read | `GET locations/read.php` | Fetch a single active ITFlow Location by location_id, including its tags. |
 | `itflow_create_location` | Tier 1 (`write`) | `POST locations/create.php` | Create a new Location belonging to a Client. |
@@ -51,12 +57,17 @@ CRM records: Clients, Contacts, Locations, and Vendors. Included in the default 
 | `itflow_archive_vendor` | Tier 1 (`write`) | `POST vendors/archive.php` | Archive an active ITFlow Vendor (reversible via itflow_unarchive_vendor). |
 | `itflow_unarchive_vendor` | Tier 1 (`write`) | `POST vendors/unarchive.php` | Restore an archived ITFlow Vendor. |
 | `itflow_delete_vendor` | Tier 3 (`destructive`) | `POST vendors/delete.php` | Permanently delete an archived ITFlow Vendor. Irreversible; ITFlow requires the Vendor to be archived first and rejects deletion if expenses are booked to it. |
+| `itflow_list_vendor_contacts` | Read | `GET vendor_contacts/read.php` | List the people at a specific ITFlow Vendor, the main contact (vendor_contact_primary 1) first, then by name. |
+| `itflow_get_vendor_contact` | Read | `GET vendor_contacts/read.php` | Fetch a single person at an ITFlow Vendor by vendor_contact_id. |
+| `itflow_create_vendor_contact` | Tier 1 (`write`) | `POST vendor_contacts/create.php` | Add a person to an ITFlow Vendor. The first one added to a Vendor automatically becomes its main contact. |
+| `itflow_update_vendor_contact` | Tier 1 (`write`) | `POST vendor_contacts/update.php` | Update a person at an ITFlow Vendor. Omitted fields keep their current values; an empty string clears an optional text field. ITFlow reports an error when nothing would change. |
+| `itflow_delete_vendor_contact` | Tier 3 (`destructive`) | `POST vendor_contacts/delete.php` | Permanently delete a person from an ITFlow Vendor. Irreversible, with no archive step; deleting the main contact promotes the earliest added of the rest. |
 
 ---
 
 ## Support Module (`support`)
 
-Helpdesk & delivery: Tickets, Recurring Tickets, Ticket Replies (Internal Notes & Public Replies), Ticket CCs, and Projects. Included in the default profile.
+Helpdesk & delivery: Tickets, Ticket Tasks, Recurring Tickets, Ticket Replies (Internal Notes & Public Replies), Ticket CCs, and Projects. Included in the default profile.
 
 | Tool | Safety Tier | ITFlow Endpoint | Description |
 | --- | --- | --- | --- |
@@ -85,6 +96,13 @@ Helpdesk & delivery: Tickets, Recurring Tickets, Ticket Replies (Internal Notes 
 | `itflow_add_ticket_cc` | Tier 1 (`write`) | `POST ticket_ccs/create.php` | Add one or more CC email addresses to an open ITFlow Ticket without immediately emailing them. |
 | `itflow_add_ticket_cc_and_notify` | Tier 2 (`external`) | `POST ticket_ccs/create.php` | External Action: Add one or more Client CC email addresses to an open ITFlow Ticket and immediately email each new CC a link to the Ticket. |
 | `itflow_remove_ticket_cc` | Tier 1 (`write`) | `POST ticket_ccs/delete.php` | Remove a CC from an open ITFlow Ticket by ticket_cc_id, or by ticket_id + ticket_cc_email. |
+| `itflow_list_ticket_tasks` | Read | `GET tasks/read.php` | List every task on a specific ITFlow Ticket in checklist order, each with its approvals (pending, approved, or declined). Always returns the full list; ITFlow does not paginate it. |
+| `itflow_get_ticket_task` | Read | `GET tasks/read.php` | Fetch a single ITFlow Ticket task by task_id, including its approvals. |
+| `itflow_create_ticket_task` | Tier 1 (`write`) | `POST tasks/create.php` | Add a task to the end of the checklist on an ITFlow Ticket. Refused once the Ticket is resolved or closed. |
+| `itflow_update_ticket_task` | Tier 1 (`write`) | `POST tasks/update.php` | Update the name, position, or estimate of an ITFlow Ticket task (at least one is required). Omitted fields keep their current values. Refused once the Ticket is resolved or closed. |
+| `itflow_complete_ticket_task` | Tier 1 (`write`) | `POST tasks/complete.php` | Mark an ITFlow Ticket task done (reversible via itflow_reopen_ticket_task). Refused if it is already done, has a pending or declined approval, or its Ticket is closed; a resolved Ticket is allowed. |
+| `itflow_reopen_ticket_task` | Tier 1 (`write`) | `POST tasks/complete.php` | Mark a completed ITFlow Ticket task not done again. Refused if it is not done or its Ticket is closed; a resolved Ticket is allowed. |
+| `itflow_delete_ticket_task` | Tier 3 (`destructive`) | `POST tasks/delete.php` | Permanently delete an ITFlow Ticket task along with its approvals. Refused once the Ticket is resolved or closed. |
 | `itflow_list_projects` | Read | `GET projects/read.php` | List ITFlow Projects (open, completed, and archived), optionally filtered by client_id (use 0 for internal Projects). |
 | `itflow_get_project` | Read | `GET projects/read.php` | Fetch a single ITFlow Project by project_id, including its linked Tickets, progress stats, and phases. |
 | `itflow_create_project` | Tier 1 (`write`) | `POST projects/create.php` | Create a new ITFlow Project (for a Client or internal work when client_id is 0/omitted), optionally raising Tickets from a Project template. |
@@ -100,7 +118,7 @@ Helpdesk & delivery: Tickets, Recurring Tickets, Ticket Replies (Internal Notes 
 
 ## IT Documentation Module (`docs`)
 
-CMDB & documentation: Assets, Software, Domains, Certificates, Networks, Services, and Documents. Included in the default profile. Credential Vault is excluded.
+CMDB & documentation: Assets (+ notes and interfaces), Software, Domains, Certificates, Networks (+ IP addresses), Racks (+ rack units), Services, and Documents. Included in the default profile. Credential Vault is excluded.
 
 | Tool | Safety Tier | ITFlow Endpoint | Description |
 | --- | --- | --- | --- |
@@ -111,6 +129,17 @@ CMDB & documentation: Assets, Software, Domains, Certificates, Networks, Service
 | `itflow_archive_asset` | Tier 1 (`write`) | `POST assets/archive.php` | Archive an active ITFlow Asset (reversible via itflow_unarchive_asset). |
 | `itflow_unarchive_asset` | Tier 1 (`write`) | `POST assets/unarchive.php` | Restore an archived ITFlow Asset. |
 | `itflow_delete_asset` | Tier 3 (`destructive`) | `POST assets/delete.php` | Permanently delete an ITFlow Asset along with its interfaces, rack placements, and RMM link. Irreversible. |
+| `itflow_list_asset_notes` | Read | `GET asset_notes/read.php` | List the notes kept on one ITFlow Asset, newest first, with the author as asset_note_created_by_name. Archived notes are included; they have asset_note_archived_at set. |
+| `itflow_get_asset_note` | Read | `GET asset_notes/read.php` | Fetch a single ITFlow Asset note by asset_note_id, archived or not. |
+| `itflow_create_asset_note` | Tier 1 (`write`) | `POST asset_notes/create.php` | Record a note on an ITFlow Asset, authored by the API Key's Agent. Notes cannot be edited afterwards: to correct one, archive it and create another. |
+| `itflow_archive_asset_note` | Tier 1 (`write`) | `POST asset_notes/archive.php` | Archive an active ITFlow Asset note (reversible via itflow_unarchive_asset_note). An already archived note returns an error and stays archived. |
+| `itflow_unarchive_asset_note` | Tier 1 (`write`) | `POST asset_notes/unarchive.php` | Restore an archived ITFlow Asset note. A note that is not archived returns an error and stays active. |
+| `itflow_delete_asset_note` | Tier 3 (`destructive`) | `POST asset_notes/delete.php` | Permanently delete an archived ITFlow Asset note. Irreversible; ITFlow requires the note to be archived first (itflow_archive_asset_note). |
+| `itflow_list_asset_interfaces` | Read | `GET asset_interfaces/read.php` | List all ports and network cards of one ITFlow Asset, primary first, each with its Network and connected_to (the interface and Asset at the other end, or null). Always returns the complete list: ITFlow does not page this endpoint. |
+| `itflow_get_asset_interface` | Read | `GET asset_interfaces/read.php` | Fetch a single ITFlow Asset interface by interface_id, including its Network and connected_to (the interface and Asset at the other end, or null). |
+| `itflow_create_asset_interface` | Tier 1 (`write`) | `POST asset_interfaces/create.php` | Add a port or network card to an ITFlow Asset. The name must be new on that Asset, and the Asset's first interface always becomes its primary. Returns insert_id and warnings, such as the address also being on another device; the interface is saved despite warnings. |
+| `itflow_update_asset_interface` | Tier 1 (`write`) | `POST asset_interfaces/update.php` | Update an ITFlow Asset interface. Omitted fields keep their current values. connected_to plugs it into another interface, 0 unplugs it. When moving it to another Network, also send an interface_ip that fits the new subnet. Returns warnings, such as the address also being on another device; the change is saved despite warnings. |
+| `itflow_delete_asset_interface` | Tier 3 (`destructive`) | `POST asset_interfaces/delete.php` | Permanently delete an ITFlow Asset interface along with its connection; the interface at the other end stays, unplugged. Irreversible, and there is no archive step. Deleting the primary interface leaves the Asset without one until another is made primary. |
 | `itflow_list_software` | Read | `GET software/read.php` | List active (non-archived) ITFlow Software records, optionally filtering by client_id, software_key, software_name, or software_type. |
 | `itflow_get_software` | Read | `GET software/read.php` | Fetch a single active ITFlow Software record by software_id, including its tags. |
 | `itflow_create_software` | Tier 1 (`write`) | `POST software/create.php` | Create a new ITFlow Software record belonging to a Client. Optionally pass software_keys to attach additional per-seat keys. |
@@ -141,6 +170,21 @@ CMDB & documentation: Assets, Software, Domains, Certificates, Networks, Service
 | `itflow_archive_network` | Tier 1 (`write`) | `POST networks/archive.php` | Archive an active ITFlow Network (reversible via itflow_unarchive_network). |
 | `itflow_unarchive_network` | Tier 1 (`write`) | `POST networks/unarchive.php` | Restore an archived ITFlow Network. |
 | `itflow_delete_network` | Tier 3 (`destructive`) | `POST networks/delete.php` | Permanently delete an archived ITFlow Network (Asset interfaces remain unlinked). Irreversible; ITFlow requires the Network to be archived first. |
+| `itflow_list_network_ips` | Read | `GET network_ips/read.php` | List the IP addresses documented on one ITFlow Network, lowest first. Addresses set on Asset interfaces are separate records; see itflow_list_asset_interfaces. |
+| `itflow_get_network_ip` | Read | `GET network_ips/read.php` | Fetch a single documented IP address by ip_id (the record ID, not the address itself). |
+| `itflow_create_network_ip` | Tier 1 (`write`) | `POST network_ips/create.php` | Document an IP address on an ITFlow Network, or a run of up to 256 IPv4 addresses with ip_range_end. An address must be inside the Network's subnet and not documented on it yet: a single one is refused otherwise, a run skips those and fails only when none can be added. A Reservation needs ip_mac and cannot be a range. Returns insert_id (the first one of a run), added and skipped. |
+| `itflow_update_network_ip` | Tier 1 (`write`) | `POST network_ips/update.php` | Update one documented IP address. Omitted fields keep their current values. A new address must be inside the same Network and not documented on it yet; an address cannot be moved to another Network. Changing ip_type to Reservation needs a MAC, sent or already recorded. |
+| `itflow_delete_network_ip` | Tier 3 (`destructive`) | `POST network_ips/delete.php` | Permanently remove one documented IP address from its ITFlow Network. Irreversible, and there is no archive step. Asset interfaces using the address are not changed. |
+| `itflow_list_racks` | Read | `GET racks/read.php` | List ITFlow Racks, optionally for one Client. Archived Racks are included; they have rack_archived_at set. What is mounted in a Rack is not included: use itflow_get_rack. |
+| `itflow_get_rack` | Read | `GET racks/read.php` | Fetch a single ITFlow Rack by rack_id, archived or not, with everything mounted in it as units, from U1 up. This is the only way to read rack units and their unit_id. An item inside a holder has unit_parent_id (the holder) and unit_position (its slot). |
+| `itflow_create_rack` | Tier 1 (`write`) | `POST racks/create.php` | Document a new Rack for an active ITFlow Client. Mount items in it with itflow_create_rack_unit. Photos can only be added in ITFlow. |
+| `itflow_update_rack` | Tier 1 (`write`) | `POST racks/update.php` | Update fields on an ITFlow Rack; send at least one. Omitted fields keep their current values. A Rack cannot be made shorter than the highest item mounted in it, or moved to another Client. |
+| `itflow_archive_rack` | Tier 1 (`write`) | `POST racks/archive.php` | Archive an active ITFlow Rack (reversible via itflow_unarchive_rack). What is mounted in it stays as it is. An already archived Rack returns an error and stays archived. |
+| `itflow_unarchive_rack` | Tier 1 (`write`) | `POST racks/unarchive.php` | Restore an archived ITFlow Rack. A Rack that is not archived returns an error and stays active. |
+| `itflow_delete_rack` | Tier 3 (`destructive`) | `POST racks/delete.php` | Permanently delete an archived ITFlow Rack along with all its rack units and photos; the Assets mounted in it stay. Irreversible; ITFlow requires the Rack to be archived first (itflow_archive_rack). |
+| `itflow_create_rack_unit` | Tier 1 (`write`) | `POST rack_units/create.php` | Mount an item in an ITFlow Rack: an Asset (asset_id, in one Rack at a time) or a named item (unit_device). Give unit_start_number for a place in the Rack, which must fit and be free on that face, or unit_parent_id to put it in a holder. See what is mounted with itflow_get_rack; there is no separate read tool for rack units. |
+| `itflow_update_rack_unit` | Tier 1 (`write`) | `POST rack_units/update.php` | Move or change an item within its ITFlow Rack. Omitted fields keep their current values, and the same placement rules as itflow_create_rack_unit apply. Moving a holder moves the items in it too; it cannot stop being a holder (unit_slots 0) while it holds any. To take an item out of its holder, send unit_parent_id 0 together with a free place in the Rack (unit_start_number): the item still has the units, face and depth of its holder, so unit_parent_id 0 alone is refused as a conflict with that holder. Also send unit_height, unit_face and unit_full_depth where they should differ from the holder. An item cannot be moved to another Rack. Find unit_id with itflow_get_rack; there is no separate read tool for rack units. |
+| `itflow_delete_rack_unit` | Tier 3 (`destructive`) | `POST rack_units/delete.php` | Permanently take an item out of its ITFlow Rack; a mounted Asset itself stays. Deleting a holder also removes every item in it, though count reports only the holder. Irreversible, and there is no archive step. Check with itflow_get_rack first; there is no separate read tool for rack units. |
 | `itflow_list_services` | Read | `GET services/read.php` | List ITFlow Services visible to the API Key Agent, optionally filtering by client_id, exact service_name, review_due (due within 30 days or overdue), or including archived Services. |
 | `itflow_get_service` | Read | `GET services/read.php` | Fetch a single ITFlow Service by service_id, including its tags. |
 | `itflow_create_service` | Tier 1 (`write`) | `POST services/create.php` | Create a new ITFlow Service belonging to a Client. |
@@ -160,7 +204,7 @@ CMDB & documentation: Assets, Software, Domains, Certificates, Networks, Service
 
 ## Billing Module (`billing`)
 
-Sales & accounting: Invoices (+ items), Recurring Invoices (+ items), Quotes (+ items), Payments, Products, Taxes, Expenses, and Accounts.
+Sales & accounting: Invoices (+ items), Recurring Invoices (+ items), Quotes (+ items), Payments, Products, Taxes, Expenses, Recurring Expenses, Revenues, Transfers, and Accounts.
 
 | Tool | Safety Tier | ITFlow Endpoint | Description |
 | --- | --- | --- | --- |
@@ -225,6 +269,19 @@ Sales & accounting: Invoices (+ items), Recurring Invoices (+ items), Quotes (+ 
 | `itflow_create_expense` | Tier 1 (`write`) | `POST expenses/create.php` | Record a new ITFlow Expense (or refund via expense_refund_of_id) for company overhead (client_id 0/omitted) or a Client. |
 | `itflow_update_expense` | Tier 1 (`write`) | `POST expenses/update.php` | Update fields on an existing ITFlow Expense. Pass client_id matching its current Client (0/omitted for overhead), and optionally expense_client_id to reassign it. |
 | `itflow_delete_expense` | Tier 3 (`destructive`) | `POST expenses/delete.php` | Permanently delete an ITFlow Expense and its receipt (blocked for transfer legs, reimbursed Expenses, or reconciled items). Irreversible. |
+| `itflow_list_recurring_expenses` | Read | `GET recurring_expenses/read.php` | List ITFlow Recurring Expenses by next run date, optionally filtered by client_id (0 for company overhead). recurring_expense_status is 1 when running and 0 when paused or ended. |
+| `itflow_get_recurring_expense` | Read | `GET recurring_expenses/read.php` | Fetch a single ITFlow Recurring Expense by recurring_expense_id. |
+| `itflow_create_recurring_expense` | Tier 1 (`write`) | `POST recurring_expenses/create.php` | Schedule an ITFlow Expense that repeats, for company overhead (client_id 0/omitted) or a Client. Records nothing immediately; the ITFlow nightly run records an Expense on each due date, including dates missed by up to 7 days. |
+| `itflow_update_recurring_expense` | Tier 1 (`write`) | `POST recurring_expenses/update.php` | Update fields on an ITFlow Recurring Expense. Omitted fields keep their current values, including the tax amount when only the amount changes. Expenses already recorded are not changed. Pass client_id matching its current Client, and optionally recurring_expense_client_id to reassign it. |
+| `itflow_set_recurring_expense_status` | Tier 1 (`write`) | `POST recurring_expenses/status.php` | Pause or resume (activate) an ITFlow Recurring Expense. One that has ended cannot be resumed until its end date is changed. Returns a message when the next run date is already well past, meaning missed runs must be recorded or moved on. |
+| `itflow_record_recurring_expense_now` | Tier 1 (`write`) | `POST recurring_expenses/record.php` | Record the next run of an ITFlow Recurring Expense as an Expense immediately, even when paused, and move the schedule on one period. NOT safe to repeat without run: each call records another Expense. Pass run (the current recurring_expense_next_date) so that a repeat is refused instead of double-booked. Returns expense_id and next_date (null once it has ended). |
+| `itflow_move_on_recurring_expense` | Tier 1 (`write`) | `POST recurring_expenses/move_on.php` | Skip the missed runs of an ITFlow Recurring Expense without recording them, moving its next run to the first scheduled date that is today or later. Changes nothing when no run was missed; ends it when that date is past its end date. Returns next_date. |
+| `itflow_delete_recurring_expense` | Tier 3 (`destructive`) | `POST recurring_expenses/delete.php` | Permanently delete an ITFlow Recurring Expense. Expenses it already recorded are kept, but unlinked from it. Irreversible. |
+| `itflow_list_revenues` | Read | `GET revenues/read.php` | List ITFlow Revenues (other income that is not an Invoice Payment, such as referral fees or supplier refunds), newest first, optionally filtered by client_id (0 for those of no Client). Excludes the incoming side of Transfers. |
+| `itflow_get_revenue` | Read | `GET revenues/read.php` | Fetch a single ITFlow Revenue (other income) by revenue_id. |
+| `itflow_create_revenue` | Tier 1 (`write`) | `POST revenues/create.php` | Record ITFlow Revenue (other income), optionally from a Client. For money received against an Invoice use itflow_create_payment; for money moved between Accounts use itflow_create_transfer. |
+| `itflow_update_revenue` | Tier 1 (`write`) | `POST revenues/update.php` | Update fields on an ITFlow Revenue. Omitted fields keep their current values. Once cleared on a reconciled statement, its date, amount, and Account cannot be changed. Pass client_id matching its current Client, and optionally revenue_client_id to reassign it. |
+| `itflow_delete_revenue` | Tier 3 (`destructive`) | `POST revenues/delete.php` | Permanently delete an ITFlow Revenue (blocked if cleared on a reconciled statement). Irreversible. |
 | `itflow_list_accounts` | Read | `GET accounts/read.php` | List ITFlow financial Accounts (bank, card, cash, processor) with current calculated balances, optionally including archived Accounts. |
 | `itflow_get_account` | Read | `GET accounts/read.php` | Fetch a single ITFlow financial Account (active or archived) by account_id. |
 | `itflow_create_account` | Tier 1 (`write`) | `POST accounts/create.php` | Create a new ITFlow financial Account. |
@@ -232,6 +289,11 @@ Sales & accounting: Invoices (+ items), Recurring Invoices (+ items), Quotes (+ 
 | `itflow_archive_account` | Tier 1 (`write`) | `POST accounts/archive.php` | Archive an active ITFlow financial Account while keeping its money and history (reversible via itflow_unarchive_account). |
 | `itflow_unarchive_account` | Tier 1 (`write`) | `POST accounts/unarchive.php` | Restore an archived ITFlow financial Account. |
 | `itflow_delete_account` | Tier 3 (`destructive`) | `POST accounts/delete.php` | Permanently delete an ITFlow financial Account that has no transactions or history. Irreversible. |
+| `itflow_list_transfers` | Read | `GET transfers/read.php` | List ITFlow Transfers of money between your own Accounts, newest first, optionally only those out of or into one Account. Transfers do not belong to a Client. |
+| `itflow_get_transfer` | Read | `GET transfers/read.php` | Fetch a single ITFlow Transfer by transfer_id, with both its Accounts. |
+| `itflow_create_transfer` | Tier 1 (`write`) | `POST transfers/create.php` | Record money moved between two of your own ITFlow Accounts (bookkeeping only; moves no real money). Takes no client_id, and ITFlow refuses it for Client-restricted API Keys. ITFlow then treats Payments and Revenues waiting for deposit in the source Account up to that date as already moved. |
+| `itflow_update_transfer` | Tier 1 (`write`) | `POST transfers/update.php` | Update fields on an ITFlow Transfer. Omitted fields keep their current values. Once either side is cleared on a reconciled statement, the date, the amount, and the Account of that side cannot be changed. Takes no client_id, and ITFlow refuses it for Client-restricted API Keys. |
+| `itflow_delete_transfer` | Tier 3 (`destructive`) | `POST transfers/delete.php` | Permanently delete an ITFlow Transfer, both its sides (blocked if either is cleared on a reconciled statement). Payments and Revenues it carried as a deposit are kept and wait to be deposited again. Takes no client_id, and ITFlow refuses it for Client-restricted API Keys. Irreversible. |
 
 ---
 

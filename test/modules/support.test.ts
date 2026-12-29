@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ItflowClient } from '../../src/client.js';
 import { supportModuleTools } from '../../src/modules/support/index.js';
 import { createMockFetch } from '../helpers/mock-fetch.js';
@@ -89,6 +90,27 @@ describe('support module tools', () => {
       ticket_reply_type: 'Public',
       ticket_status: 4,
     });
+  });
+
+  it.each([50, 73])('never reports has_more for a full list of %i CCs', async (length) => {
+    const { fetchImpl } = createMockFetch(() => ({
+      body: {
+        success: 'True',
+        count: length,
+        data: Array.from({ length }, (_, i) => ({ ticket_cc_id: i + 1 })),
+      },
+    }));
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+    const result = await findTool('itflow_list_ticket_ccs').handler(
+      { ticket_id: 10 },
+      ctxFor(client),
+    );
+    expect(result).toMatchObject({ count: length, limit: length, offset: 0, has_more: false });
+    expect(result.items).toHaveLength(length);
   });
 
   it('enforces CC notification separation and remove_ticket_cc argument requirements', async () => {
@@ -210,7 +232,7 @@ describe('support module tools', () => {
     const ctx = ctxFor(client);
     const last = () => requests[requests.length - 1]!;
 
-    expect(supportModuleTools.length).toBe(35);
+    expect(supportModuleTools.length).toBe(42);
     expect(findTool('itflow_create_recurring_ticket').tier).toBe('write');
     expect(findTool('itflow_raise_recurring_ticket_now').tier).toBe('external');
     expect(findTool('itflow_delete_recurring_ticket').tier).toBe('destructive');
@@ -290,5 +312,125 @@ describe('support module tools', () => {
 
     await findTool('itflow_delete_recurring_ticket').handler({ recurring_ticket_id: 9 }, ctx);
     expect(last().parsedUrl.pathname).toBe('/api/v1/recurring_tickets/delete.php');
+  });
+
+  describe('ticket tasks', () => {
+    const setup = (tasks: unknown[] = [{ task_id: 7, approvals: [] }]) => {
+      const { fetchImpl, requests } = createMockFetch((req) => {
+        const path = req.parsedUrl.pathname;
+        if (path.endsWith('read.php')) {
+          return { body: { success: 'True', count: tasks.length, data: tasks } };
+        }
+        if (path.endsWith('create.php')) {
+          return { body: { success: 'True', count: '1', data: [{ insert_id: 7 }] } };
+        }
+        return { body: { success: 'True', count: 1 } };
+      });
+      const client = new ItflowClient({
+        baseUrl: 'https://itflow.example.com',
+        apiKey: 'k',
+        fetchImpl,
+      });
+      return { ctx: ctxFor(client), requests };
+    };
+
+    it('assigns safety tiers', () => {
+      expect(
+        Object.fromEntries(
+          supportModuleTools
+            .filter((t) => /_ticket_tasks?$/.test(t.name))
+            .map((t) => [t.name, t.tier]),
+        ),
+      ).toEqual({
+        itflow_list_ticket_tasks: 'read',
+        itflow_get_ticket_task: 'read',
+        itflow_create_ticket_task: 'write',
+        itflow_update_ticket_task: 'write',
+        itflow_complete_ticket_task: 'write',
+        itflow_reopen_ticket_task: 'write',
+        itflow_delete_ticket_task: 'destructive',
+      });
+    });
+
+    it('reads tasks by ticket_id or task_id', async () => {
+      const { ctx, requests } = setup();
+
+      await findTool('itflow_list_ticket_tasks').handler({ ticket_id: 10, client_id: 3 }, ctx);
+      expect(requests[0]!.method).toBe('GET');
+      expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/tasks/read.php');
+      expect(requests[0]!.parsedUrl.searchParams.get('ticket_id')).toBe('10');
+      expect(requests[0]!.parsedUrl.searchParams.get('client_id')).toBe('3');
+
+      const got = await findTool('itflow_get_ticket_task').handler({ task_id: 7 }, ctx);
+      expect(requests[1]!.parsedUrl.pathname).toBe('/api/v1/tasks/read.php');
+      expect(Object.fromEntries(requests[1]!.parsedUrl.searchParams)).toEqual({ task_id: '7' });
+      expect(got).toEqual({ item: { task_id: 7, approvals: [] } });
+    });
+
+    it.each([50, 73])('never reports has_more for a full list of %i tasks', async (length) => {
+      const { ctx } = setup(Array.from({ length }, (_, i) => ({ task_id: i + 1 })));
+      const result = await findTool('itflow_list_ticket_tasks').handler({ ticket_id: 10 }, ctx);
+      expect(result).toMatchObject({ count: length, limit: length, offset: 0, has_more: false });
+      expect(result.items).toHaveLength(length);
+    });
+
+    it('sends exact write bodies', async () => {
+      const { ctx, requests } = setup();
+      const cases = [
+        [
+          'itflow_create_ticket_task',
+          { ticket_id: 10, client_id: 3, task_name: 'Swap disk', task_completion_estimate: 30 },
+          'create.php',
+          { ticket_id: 10, client_id: 3, task_name: 'Swap disk', task_completion_estimate: 30 },
+        ],
+        [
+          'itflow_update_ticket_task',
+          { task_id: 7, task_order: 0, task_completion_estimate: 0 },
+          'update.php',
+          { task_id: 7, task_order: 0, task_completion_estimate: 0 },
+        ],
+        [
+          'itflow_complete_ticket_task',
+          { task_id: 7 },
+          'complete.php',
+          { task_id: 7, completed: 1 },
+        ],
+        [
+          'itflow_reopen_ticket_task',
+          { task_id: 7, client_id: 3 },
+          'complete.php',
+          { task_id: 7, client_id: 3, completed: 0 },
+        ],
+        ['itflow_delete_ticket_task', { task_id: 7 }, 'delete.php', { task_id: 7 }],
+      ] as const;
+
+      for (const [name, args, file, body] of cases) {
+        await findTool(name).handler(args, ctx);
+        const last = requests[requests.length - 1]!;
+        expect(last.method).toBe('POST');
+        expect(last.parsedUrl.pathname).toBe(`/api/v1/tasks/${file}`);
+        expect(last.body).toEqual(body);
+      }
+    });
+
+    it('rejects invalid input before calling ITFlow', async () => {
+      const { ctx, requests } = setup();
+      await expect(
+        findTool('itflow_update_ticket_task').handler({ task_id: 7, client_id: 3 }, ctx),
+      ).rejects.toThrow(/at least one/);
+      expect(requests).toHaveLength(0);
+
+      const accepts = (name: string, args: unknown) =>
+        z.object(findTool(name).inputSchema).safeParse(args).success;
+      expect(accepts('itflow_list_ticket_tasks', {})).toBe(false);
+      expect(accepts('itflow_create_ticket_task', { ticket_id: 1, task_name: '  ' })).toBe(false);
+      expect(
+        accepts('itflow_create_ticket_task', { ticket_id: 1, task_name: 'x'.repeat(256) }),
+      ).toBe(false);
+      expect(
+        accepts('itflow_update_ticket_task', { task_id: 1, task_completion_estimate: -1 }),
+      ).toBe(false);
+      expect(accepts('itflow_update_ticket_task', { task_id: 1, task_name: 'ok' })).toBe(true);
+    });
   });
 });

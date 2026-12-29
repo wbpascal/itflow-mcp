@@ -46,7 +46,7 @@ Core design choices are documented in `docs/adr/`:
 │   ├── adr/                      # Architecture Decision Records
 │   ├── agents/                   # Agent workflow conventions
 │   ├── architecture.md           # This document
-│   ├── tools-reference.md        # Complete catalog of all 224 tools
+│   ├── tools-reference.md        # Complete catalog of all 286 tools
 │   └── user-guide.md             # End-user setup & troubleshooting guide
 ├── scripts/
 │   └── smoke-read.ts             # Read-only live smoke check against an ITFlow Instance
@@ -59,10 +59,10 @@ Core design choices are documented in `docs/adr/`:
 │   ├── server.ts                 # createItflowServer() factory wiring McpServer + tools
 │   └── modules/
 │       ├── index.ts              # MODULE_TOOLS registry & getToolsForModules()
-│       ├── clients/              # Clients, Contacts, Locations, Vendors (28 tools)
-│       ├── support/              # Tickets, Recurring Tickets, Ticket Replies, Ticket CCs, Projects (35 tools)
-│       ├── docs/                 # Assets, Software, Domains, Certificates, Networks, Services, Documents (51 tools)
-│       ├── billing/              # Invoices, Recurring Invoices, Quotes, Payments, Products, Taxes, Expenses, Accounts (68 tools)
+│       ├── clients/              # Clients, Contacts, Contact Notes, Locations, Vendors, Vendor Contacts (39 tools)
+│       ├── support/              # Tickets, Ticket Tasks, Recurring Tickets, Ticket Replies, Ticket CCs, Projects (42 tools)
+│       ├── docs/                 # Assets, Asset Notes, Asset Interfaces, Software, Domains, Certificates, Networks, Network IPs, Racks, Services, Documents (77 tools)
+│       ├── billing/              # Invoices, Recurring Invoices, Quotes, Payments, Products, Taxes, Expenses, Recurring Expenses, Revenues, Transfers, Accounts (86 tools)
 │       ├── contracts/            # Contracts, Contract Prepaid Hours (16 tools)
 │       └── ops/                  # Calendars, Events, Trips, Tags, Categories, Roles, Agents (26 tools)
 └── test/

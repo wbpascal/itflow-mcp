@@ -123,9 +123,9 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
 1. **Read (always enabled):** Listing and fetching records (`itflow_list_*`, `itflow_get_*`).
 2. **Tier 1 — Reversible Internal Writes (enabled by default; disabled by `--read-only`):**
    - Creating and updating records internally.
-   - Archiving and unarchiving Clients, Contacts, Locations, Vendors, Assets, Software, Domains, Certificates, Networks, Services, Documents, Products, and Accounts.
-   - Ticket workflow transitions (`resolve`, `close`, `reopen`) and **Internal Notes** (`itflow_add_ticket_internal_note`).
-   - Creating Draft Invoices/Quotes, marking Invoices/Quotes sent via another channel (`mark_sent`), recording Payments without emailing receipts (`itflow_create_payment`), Contract activation/renewal/cancellation, and silent Calendar Event creation/editing.
+   - Archiving and unarchiving Clients, Contacts, Locations, Vendors, Assets, Software, Domains, Certificates, Networks, Racks, Services, Documents, Products, and Accounts, as well as Contact and Asset notes.
+   - Ticket workflow transitions (`resolve`, `close`, `reopen`), completing and reopening Ticket tasks, and **Internal Notes** (`itflow_add_ticket_internal_note`).
+   - Creating Draft Invoices/Quotes, marking Invoices/Quotes sent via another channel (`mark_sent`), recording Payments without emailing receipts (`itflow_create_payment`), recording Revenues, Transfers, and Recurring Expense runs, Contract activation/renewal/cancellation, and silent Calendar Event creation/editing.
 3. **Tier 2 — External Actions (opt-in via `--allow-external-actions`):**
    - Operations that email or text Contacts or external guests:
      - `itflow_send_ticket_public_reply`
@@ -140,7 +140,7 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
      - `itflow_send_event_invites`
      - `itflow_skip_event_occurrence`
 4. **Tier 3 — Permanent Deletes (opt-in via `--allow-destructive`):**
-   - All `itflow_delete_*` tools (`delete.php` endpoints). Most ITFlow entities still require the record to be **Archived** first before deletion succeeds.
+   - All `itflow_delete_*` tools (`delete.php` endpoints). Most ITFlow entities still require the record to be **Archived** first before deletion succeeds. Ticket tasks, vendor contacts, network IPs, asset interfaces, rack units, Recurring Expenses, Revenues, and Transfers have no archive step and are deleted immediately.
 
 > **Priority rule:** `--read-only` (`ITFLOW_READ_ONLY=true`) overrides both `--allow-external-actions` and `--allow-destructive`.
 
@@ -152,6 +152,7 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
 
 - *"List open Tickets for Client 12 and summarize which ones have no assigned Agent."*
 - *"Inspect Ticket 415, look up the Client's Assets and recent Documents, and add an Internal Note summarizing probable root causes."*
+- *"Show the task checklist on Ticket 415, mark the backup check done, and add a task to verify the restore (15 minutes)."*
 - *"Resolve Ticket 415 and log 00:30:00 of time worked on an Internal Note."*
 - *(With `--allow-external-actions`)* *"Send a Public Reply on Ticket 415 letting the Contact know the VPN certificate has been renewed."*
 
@@ -159,6 +160,8 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
 
 - *"List all Services for Client 8 where `review_due` is true."*
 - *"Find all Certificates and Domains for Client 8 and highlight any expiring within 30 days."*
+- *"Document 10.0.20.50 to 10.0.20.80 on Network 6 as Reserved, then plug port 12 of switch Asset 31 into the firewall's LAN interface."*
+- *"Show what is mounted in Rack 2 and add a 1U patch panel at U40."*
 - *"Create a new Document in folder 3 for Client 8 from this Markdown runbook."*
 - *"Renew Software 22 for 1 year with purchase reference PO-2026-44 and assign it to Assets 14 and 15."*
 
@@ -167,6 +170,7 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
 - *"Create a Draft Invoice for Client 5 with 2 hours of Consulting at $150 using their default tax rate, then show me the draft total and URL before sending."*
 - *"Record a $450 check payment on Invoice 108 (reference CHK-9912) without emailing a receipt."*
 - *(With `--allow-external-actions`)* *"Send a payment reminder email with the PDF attached for Invoice 108."*
+- *"Record this month's run of the hosting Recurring Expense, and add a $2,000 Transfer from checking to savings dated today."*
 - *"Check Contract 14's remaining prepaid hours, add a 10-hour prepaid block bought today, and draw completed Tickets against it."*
 
 ### Operations (`ops`)
