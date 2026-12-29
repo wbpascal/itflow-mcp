@@ -55,7 +55,7 @@ export const softwareTools: ToolDefinition[] = [
     name: 'itflow_list_software',
     title: 'List Software',
     description:
-      'List active (non-archived) ITFlow Software records, optionally filtering by client_id, software_key, software_name, or software_type.',
+      'List active (non-archived) ITFlow Software records, optionally filtering by client_id, software_key, or software_name. Filtering by type is not supported; each record includes software_type, so page through the list and pick matches.',
     module: 'docs',
     tier: 'read',
     inputSchema: {
@@ -65,7 +65,8 @@ export const softwareTools: ToolDefinition[] = [
         .optional()
         .describe('Exact primary or secondary Software key to look up.'),
       software_name: z.string().optional().describe('Exact Software name to filter by.'),
-      software_type: z.string().optional().describe('Software type filter.'),
+      // No software_type filter: software/read.php runs it through intval(), so a named type
+      // such as "SaaS" matches nothing and looks like an empty list. Add it once that is fixed.
       ...paginationSchema,
     },
     handler: async (args, { client }) =>
@@ -73,7 +74,6 @@ export const softwareTools: ToolDefinition[] = [
         client_id: args.client_id,
         software_key: args.software_key,
         software_name: args.software_name,
-        software_type: args.software_type,
         limit: args.limit,
         offset: args.offset,
       }),
