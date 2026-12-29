@@ -24,6 +24,7 @@ flowchart LR
     Config --> Server
     Server --> Filter
     Filter --> Tools
+    Filter --> Instructions["src/instructions.ts\nbuildInstructions()"]
     Tools --> HTTP
     HTTP <-->|"HTTPS GET/POST + X-API-Key"| ITFlow
 ```
@@ -59,6 +60,7 @@ Core design choices are documented in `docs/adr/`:
 │   ├── config.ts                 # Env + CLI flag parsing, URL & module normalization
 │   ├── client.ts                 # HTTP client, auth header, envelope normalization, error model
 │   ├── tooling.ts                # defineTool(), safety tier predicates, MCP annotations, shared Zod schemas
+│   ├── instructions.ts           # buildInstructions(): MCP server instructions for the active config
 │   ├── server.ts                 # createItflowServer() factory wiring McpServer + tools
 │   └── modules/
 │       ├── index.ts              # MODULE_TOOLS registry & getToolsForModules()
@@ -75,6 +77,7 @@ Core design choices are documented in `docs/adr/`:
     ├── config.test.ts            # CLI/env parsing & validation tests
     ├── client.test.ts            # Envelope normalization, auth header, and error redaction tests
     ├── server.test.ts            # End-to-end MCP InMemoryTransport tests (module & tier gating)
+    ├── instructions.test.ts      # Server instructions per config, including their length limit
     ├── evals/*.test.ts           # Tests of the agent eval's mock, tasks, agent loop, and report (no model)
     └── modules/*.test.ts         # Per-module invariant & endpoint routing tests
 ```
@@ -118,6 +121,15 @@ Every tool is declared with `defineTool({ name, title, description, module, tier
   - `external`: `{ readOnlyHint: false, destructiveHint: false, idempotentHint: idempotent ?? false, openWorldHint: true }`
   - `destructive`: `{ readOnlyHint: false, destructiveHint: true, idempotentHint: idempotent ?? true, openWorldHint: false }`
 - Tool responses return both `structuredContent` (typed JSON object) and a pretty-printed `text` content block for broad MCP client compatibility.
+
+### Server Instructions (`src/instructions.ts`)
+
+`buildInstructions(config, registeredTools)` writes the MCP `instructions` sent when a client connects. MCP clients with tool search may load only these and the tool names at first, so they also tell the assistant when to search for our tools and which ones it would search for in vain.
+
+- **Order**: purpose, disabled safety tiers, Modules (enabled and not enabled), terms, workflows. MCP clients may cut the text off, so the most important parts come first.
+- **Length**: at most 4,096 characters, [Claude Code's cutoff](https://code.claude.com/docs/en/mcp). `test/instructions.test.ts` checks every combination of Modules and safety flags.
+- **Tool names**: workflows only name registered tools, checked by the same test.
+- **Privacy**: the text never contains the Instance URL or the API Key.
 
 ### Dual-Mode Safety Splits
 
@@ -204,6 +216,7 @@ When adding or updating ITFlow API coverage:
    - Reuse helpers from `src/tooling.ts`: `paginationSchema`, `optionalClientIdSchema`, `writeClientIdSchema`, `optionalWriteClientIdSchema`, `isoDateSchema`, `requiredIsoDateSchema`, `toItflowFlag`.
    - Keep inner field names in ITFlow's exact `snake_case` (ADR-0003).
    - Follow naming conventions: `itflow_list_*` / `itflow_get_*` (`read`), `itflow_delete_*` (`destructive`), explicit action verbs for Tier 1 (`write`) and Tier 2 (`external`).
+   - Update `MODULE_SUMMARIES` in `src/instructions.ts` if a Module gains an important resource or kind of External Action.
 4. **Add tests**:
    - Add per-module tests in `test/modules/<module>.test.ts` verifying tool counts, unique names, tier invariants, validation errors, and exact HTTP method/path/query/body shapes via `createMockFetch`.
    - Update `test/server.test.ts` if new safety tiers or modules are introduced.

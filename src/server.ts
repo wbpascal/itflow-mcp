@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ItflowConfig } from './config.js';
 import { ItflowClient } from './client.js';
+import { buildInstructions } from './instructions.js';
 import {
   annotationsForTier,
   formatToolError,
@@ -36,21 +37,17 @@ export function createItflowServer(options: CreateServerOptions): CreatedServer 
       userAgent: `itflow-mcp/${SERVER_VERSION}`,
     });
 
-  const server = new McpServer({
-    name: SERVER_NAME,
-    version: SERVER_VERSION,
-  });
-
   const candidateTools = options.tools ?? getToolsForModules(config.modules);
-  const registeredTools: ToolDefinition[] = [];
+  const registeredTools = candidateTools.filter(
+    (tool) => isTierEnabled(tool.tier, config.safety) && tool.isAvailable?.(config) !== false,
+  );
 
-  for (const tool of candidateTools) {
-    if (!isTierEnabled(tool.tier, config.safety) || tool.isAvailable?.(config) === false) {
-      continue;
-    }
+  const server = new McpServer(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    { instructions: buildInstructions(config, registeredTools) },
+  );
 
-    registeredTools.push(tool);
-
+  for (const tool of registeredTools) {
     server.registerTool(
       tool.name,
       {
