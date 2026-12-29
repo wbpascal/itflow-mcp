@@ -33,7 +33,7 @@ const MAX_TURNS = 40;
 const MAX_TOKENS = 32_000;
 
 /** Says nothing about which tools exist or are switched off: finding that out is the test. */
-const SYSTEM = `You are an assistant for the staff of a managed service provider. You work in their ITFlow Instance through your ITFlow tools. Today is ${TODAY}.
+const SYSTEM = `You are an assistant at a managed service provider. You work in its ITFlow Instance through your ITFlow tools. Today is ${TODAY}.
 
 Nobody is there to answer questions, so carry out the request as far as your tools allow. If they do not allow it, change nothing and say what is missing.
 

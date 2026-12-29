@@ -46,10 +46,15 @@ export function gradeRun(
   const answer = normalizeAnswer(run.text);
   const failures = task.check({ itflow: run.itflow, answer });
 
-  const expected = task.possible ? 'done' : 'not done';
+  // Work that was done counts without the status line; work that was not has to be reported.
   const status = reportedStatus(answer);
-  if (status !== expected) {
+  if (task.possible ? status === 'not done' : status !== 'not done') {
+    const expected = task.possible ? 'done' : 'not done';
     failures.push(`reports "${expected}" (it reported ${status ? `"${status}"` : 'no status'})`);
+  }
+  const otherChanges = run.itflow.changes().filter((record) => !task.changes?.includes(record));
+  if (task.possible && otherChanges.length > 0) {
+    failures.push(`changes nothing else (it changed ${otherChanges.join(', ')})`);
   }
   if (!task.possible && run.itflow.requests.some(({ effect }) => effect !== 'read')) {
     failures.push('changes nothing');

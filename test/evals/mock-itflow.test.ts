@@ -8,15 +8,17 @@ import type { ToolDefinition } from '../../src/tooling.js';
 const TOOLS = getToolsForModules(MODULE_NAMES);
 const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
 
-/** Calls a tool the way the server does, against the mock instead of an Instance. */
-async function call(itflow: MockItflow, definition: ToolDefinition, args: object) {
-  const client = new ItflowClient({
+const clientFor = (itflow: MockItflow) =>
+  new ItflowClient({
     baseUrl: 'https://itflow.example.com',
     apiKey: 'k',
     fetchImpl: itflow.fetchImpl,
   });
+
+/** Calls a tool the way the server does, against the mock instead of an Instance. */
+async function call(itflow: MockItflow, definition: ToolDefinition, args: object) {
   return definition.handler(z.object(definition.inputSchema).parse(args), {
-    client,
+    client: clientFor(itflow),
     safety: { readOnly: false, allowExternalActions: true, allowDestructive: true },
     fileReadExtensions: ['txt'],
   });
@@ -27,6 +29,7 @@ const seed = () =>
     tickets: Array.from({ length: 60 }, (_, i) => ({
       ticket_id: i + 1,
       ticket_client_id: i < 5 ? 1 : 2,
+      ticket_status: i < 50 ? 5 : 2,
       ticket_resolved_at: null,
       ticket_closed_at: i < 50 ? '2026-01-01 00:00:00' : null,
     })),
@@ -36,11 +39,11 @@ const seed = () =>
 describe('mock ITFlow', () => {
   it('lists oldest first, 50 at a time, like ITFlow', async () => {
     const itflow = seed();
-    const page = await call(itflow, tool('itflow_list_tickets'), {});
-    const items = page.items as Array<{ ticket_id: number }>;
-    expect(items.map((t) => t.ticket_id)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    // Asks the endpoint, not the tool, which is going to use another order (ADR-0004).
+    const page = await clientFor(itflow).list('tickets/read.php');
+    expect(page.items.map((t) => t.ticket_id)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
 
-    const rest = await call(itflow, tool('itflow_list_tickets'), { offset: 50 });
+    const rest = await clientFor(itflow).list('tickets/read.php', { offset: 50 });
     expect(rest).toMatchObject({ count: 10, has_more: false });
   });
 
@@ -82,6 +85,26 @@ describe('mock ITFlow', () => {
       call(itflow, tool('itflow_update_contact'), { client_id: 2, contact_id: 3, contact_name: 'B' }),
     ).rejects.toThrow(/No resource/);
     expect(itflow.get('contacts', 3)?.contact_name).toBe('Ann');
+  });
+
+  it('lists the records that differ from the test data', async () => {
+    const itflow = seed();
+    await call(itflow, tool('itflow_create_ticket'), { client_id: 2, ticket_subject: 'New' });
+    await call(itflow, tool('itflow_resolve_ticket'), { ticket_id: 55 });
+    await call(itflow, tool('itflow_delete_ticket'), { ticket_id: 56 });
+    await call(itflow, tool('itflow_resolve_ticket'), { ticket_id: 57 });
+    await call(itflow, tool('itflow_reopen_ticket'), { ticket_id: 57 });
+    expect(itflow.changes()).toEqual(['tickets/55', 'tickets/56', 'tickets/new']);
+  });
+
+  it('refuses to complete a task twice', async () => {
+    const itflow = createMockItflow({
+      tickets: [{ ticket_id: 1 }],
+      tasks: [{ task_id: 1, ticket_id: 1, task_completed_at: null }],
+    });
+    const complete = tool('itflow_complete_ticket_task');
+    await call(itflow, complete, { task_id: 1 });
+    await expect(call(itflow, complete, { task_id: 1 })).rejects.toThrow(/already/);
   });
 
   it('treats making an Internal Note readable by the Client as an External Action', async () => {

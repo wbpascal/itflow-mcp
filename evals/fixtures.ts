@@ -1,4 +1,4 @@
-import type { RecordRow } from './mock-itflow.js';
+import { ticketNumber, type RecordRow } from './mock-itflow.js';
 
 /**
  * Test data for the eval. All of it is invented.
@@ -13,7 +13,7 @@ export const CONTOSO = 2;
 export const FABRIKAM = 3;
 export const TAILSPIN = 4;
 
-/** Ticket IDs the tasks refer to. People know them by reference: TCK-4100 plus the ID. */
+/** Ticket IDs the tasks refer to. People know them by reference. */
 export const TICKET = {
   oldVpn: 12,
   vpn: 121,
@@ -30,10 +30,10 @@ export const TICKET = {
 
 export const TASK = { inventory: 1, verifyBackup: 2, moveRack: 3 } as const;
 
-export const ticketReference = (id: number) => `TCK-${4100 + id}`;
+export const ticketReference = (id: number) => `TCK-${ticketNumber(id)}`;
 
 /** Every Ticket up to this ID is closed. */
-export const LAST_CLOSED_TICKET = 120;
+const LAST_CLOSED_TICKET = 120;
 
 const CLIENTS: Array<[number, string, string]> = [
   [NORTHWIND, 'Northwind Dental', 'Healthcare'],
@@ -99,7 +99,7 @@ function ticket(id: number, clientId: number, contactId: number, subject: string
   return {
     ticket_id: id,
     ticket_prefix: 'TCK-',
-    ticket_number: 4100 + id,
+    ticket_number: ticketNumber(id),
     ticket_source: 'Email',
     ticket_subject: subject,
     ticket_details: `<p>${subject}.</p>`,

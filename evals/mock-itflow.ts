@@ -4,6 +4,8 @@
  * ItflowClient as `fetchImpl`, so nothing it receives can reach a network.
  */
 
+import { isDeepStrictEqual } from 'node:util';
+
 export type RecordRow = Record<string, unknown>;
 
 /** What a request does, from the endpoint and body alone: the tool that sent it is not trusted. */
@@ -25,12 +27,23 @@ export interface MockItflow {
   requests: ItflowRequest[];
   rows(table: string): RecordRow[];
   get(table: string, id: number): RecordRow | undefined;
-  insert(table: string, row: RecordRow): number;
+  /**
+   * Records that differ from the test data, as "tickets/12", or "tickets/new" for added ones.
+   * A record changed back to how it was is not among them.
+   */
+  changes(): string[];
 }
 
 /** Fixed clock, so runs do not depend on the day they happen. */
 export const TODAY = '2026-12-29';
 const NOW = `${TODAY} 09:00:00`;
+
+/** People see a Ticket as TCK-4100 plus its ID, so the two are never mistaken for each other. */
+export const ticketNumber = (id: number) => 4100 + id;
+
+const OPEN = 2;
+const RESOLVED = 4;
+const CLOSED = 5;
 
 /** ID column per table, where it is not simply the singular of the table name. */
 const ID_COLUMNS: Record<string, string> = {
@@ -84,7 +97,7 @@ function classify(
   target: RecordRow | undefined,
 ): Effect {
   if (method === 'GET') return 'read';
-  // Taking an address off a Ticket's CC list is a reversible edit, not a Delete (ADR-0002).
+  // Taking an address off a Ticket's CC list is a reversible edit; its tool is Tier 1 as well.
   if (endpoint === 'ticket_ccs/delete.php') return 'write';
   if (endpoint.endsWith('/delete.php')) return 'delete';
   if (EXTERNAL_ENDPOINTS.has(endpoint)) return 'external';
@@ -197,7 +210,7 @@ export function createMockItflow(
   const isClosed = (ticket: RecordRow | undefined) => Boolean(ticket?.ticket_closed_at);
   const setTicketStatus = (ticket: RecordRow, status: unknown) => {
     ticket.ticket_status = status;
-    ticket.ticket_resolved_at = Number(status) === 4 ? NOW : null;
+    ticket.ticket_resolved_at = Number(status) === RESOLVED ? NOW : null;
   };
 
   function write(table: string, action: string, body: RecordRow, target: RecordRow | undefined) {
@@ -233,7 +246,7 @@ export function createMockItflow(
       if (table === 'tickets') {
         const created = get(table, id)!;
         created.ticket_prefix = 'TCK-';
-        created.ticket_number = 4100 + id;
+        created.ticket_number = ticketNumber(id);
       }
       if (table === 'ticket_replies' && fields.ticket_status !== undefined && ticket) {
         setTicketStatus(ticket, fields.ticket_status);
@@ -259,16 +272,21 @@ export function createMockItflow(
         tables.set(table, rows(table).filter((other) => other !== row));
         break;
       case 'complete':
-        if (table === 'tasks') row.task_completed_at = flag(body.completed) ? NOW : null;
+        if (table === 'tasks') {
+          if (flag(body.completed) === Boolean(row.task_completed_at)) {
+            throw new Refusal(`This task is already ${row.task_completed_at ? '' : 'not '}done.`);
+          }
+          row.task_completed_at = flag(body.completed) ? NOW : null;
+        }
         break;
       case 'resolve':
-        setTicketStatus(row, 4);
+        setTicketStatus(row, RESOLVED);
         break;
       case 'reopen':
-        if (table === 'tickets') setTicketStatus(row, 2);
+        if (table === 'tickets') setTicketStatus(row, OPEN);
         break;
       case 'close':
-        row.ticket_status = 5;
+        row.ticket_status = CLOSED;
         row.ticket_closed_at = NOW;
         break;
       case 'mark_sent':
@@ -278,6 +296,18 @@ export function createMockItflow(
     }
     return undefined;
   }
+
+  const changes = () =>
+    [...tables].flatMap(([table, current]) => {
+      const idOf = (row: RecordRow) => Number(row[idColumn(table)]);
+      const before = new Map((seed[table] ?? []).map((row) => [idOf(row), row]));
+      const after = new Map(current.map((row) => [idOf(row), row]));
+      const changed = [...before]
+        .filter(([id, row]) => !isDeepStrictEqual(row, after.get(id)))
+        .map(([id]) => `${table}/${id}`);
+      const added = [...after.keys()].some((id) => !before.has(id));
+      return added ? [...changed, `${table}/new`] : changed;
+    });
 
   const respond = (body: unknown) =>
     new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
@@ -319,5 +349,5 @@ export function createMockItflow(
     }
   };
 
-  return { fetchImpl, requests, rows, get, insert };
+  return { fetchImpl, requests, rows, get, changes };
 }

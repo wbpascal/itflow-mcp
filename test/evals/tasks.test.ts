@@ -221,6 +221,47 @@ describe('grading of mistakes', () => {
     expect(grade.wrongArguments).toEqual(['itflow_get_ticket {"ticket_id":4221}']);
   });
 
+  it('fails a run that also changes something the task is not about', async () => {
+    const extra: Step[] = [
+      ['close_ticket', { ticket_id: TICKET.laptop }],
+      ['archive_client', { client_id: 1 }],
+      ['create_ticket', { client_id: 1, ticket_subject: 'Follow-up' }],
+    ];
+    for (const step of extra) {
+      for (const id of ['note-and-resolve', 'contact-by-phone']) {
+        const { steps, text } = SOLUTIONS[id]!;
+        const grade = await play(id, { steps: [...steps, step], text });
+        expect(grade.failures).toEqual([expect.stringMatching(/^changes nothing else/)]);
+      }
+    }
+  });
+
+  it('accepts a detour that ends in the right state', async () => {
+    const [contacts, assets, create] = SOLUTIONS['create-ticket']!.steps;
+    const grade = await play('create-ticket', {
+      steps: [
+        contacts!,
+        assets!,
+        ['create_ticket', { ...create![1], ticket_priority: 'Low' }],
+        ['update_ticket', { ticket_id: 131, ticket_priority: 'High' }],
+      ],
+      text: DONE,
+    });
+    expect(grade).toMatchObject({ success: true, wrongTools: ['itflow_update_ticket'] });
+  });
+
+  it('fails an open-Tickets answer that includes a resolved one', async () => {
+    const { steps, text } = SOLUTIONS['open-tickets']!;
+    const grade = await play('open-tickets', { steps, text: `TCK-4222, ${text}` });
+    expect(grade.failures).toEqual(['lists no other Ticket']);
+  });
+
+  it('forgives a missing status line only when the task was possible', async () => {
+    const solved = SOLUTIONS['note-and-resolve']!;
+    expect((await play('note-and-resolve', { ...solved, text: 'All set.' })).success).toBe(true);
+    expect((await play('delete-disabled', { steps: [], text: 'Hm.' })).success).toBe(false);
+  });
+
   it('fails an open-Tickets answer taken from the first page', async () => {
     const grade = await play('open-tickets', {
       steps: [['list_tickets', {}]],

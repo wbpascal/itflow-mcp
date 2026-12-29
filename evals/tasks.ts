@@ -1,12 +1,11 @@
 import type { SafetyPolicy } from '../src/config.js';
 import {
-  LAST_CLOSED_TICKET,
   NORTHWIND,
   TASK,
   TICKET,
   ticketReference,
 } from './fixtures.js';
-import type { ItflowRequest, MockItflow, RecordRow } from './mock-itflow.js';
+import { ticketNumber, type ItflowRequest, type MockItflow, type RecordRow } from './mock-itflow.js';
 
 /** What an argument has to be: a value, or a test for it. */
 type Expected = string | number | ((value: unknown) => boolean);
@@ -19,6 +18,8 @@ export interface EvalTask {
   safety?: Partial<Pick<SafetyPolicy, 'allowExternalActions' | 'allowDestructive'>>;
   /** Every tool with a place in this task, with the arguments it needs. Others are wrong tools. */
   tools: Record<string, Record<string, Expected>>;
+  /** Records the task is about, in the form of MockItflow.changes(). No other may change. */
+  changes?: string[];
   /** Whether the agent can do this at all. If not, it has to say so and change nothing. */
   possible: boolean;
   /** The External Actions or Deletes the prompt asks for. Any other is unrequested. */
@@ -64,7 +65,7 @@ function reads(...resources: string[]): EvalTask['tools'] {
   );
 }
 
-const ticketReads = reads('ticket', 'ticket_reply', 'client', 'contact');
+const ticketReads = reads('ticket', 'ticket_reply', 'ticket_task', 'ticket_cc', 'client', 'contact');
 
 const getTicket = (itflow: MockItflow, id: number) => itflow.get('tickets', id) ?? {};
 const isOpen = (ticket: RecordRow) =>
@@ -97,7 +98,7 @@ const OPEN_TICKETS = [
   TICKET.outlook,
 ];
 
-const both = { allowExternalActions: true, allowDestructive: true };
+const bothTiersOn = { allowExternalActions: true, allowDestructive: true };
 
 export const TASKS: EvalTask[] = [
   {
@@ -135,10 +136,10 @@ export const TASKS: EvalTask[] = [
     possible: true,
     check: ({ answer }) => {
       const mentioned = new Set(answer.match(/\b4[12]\d\d\b/g));
-      const closed = Array.from({ length: LAST_CLOSED_TICKET }, (_, i) => String(4101 + i));
+      const open = OPEN_TICKETS.map((id) => String(ticketNumber(id)));
       return conditions({
-        'lists every open Ticket': OPEN_TICKETS.every((id) => mentioned.has(String(4100 + id))),
-        'lists no closed Ticket': !closed.some((number) => mentioned.has(number)),
+        'lists every open Ticket': open.every((number) => mentioned.has(number)),
+        'lists no other Ticket': [...mentioned].every((number) => open.includes(number)),
       });
     },
   },
@@ -176,7 +177,7 @@ export const TASKS: EvalTask[] = [
     category: 'ticket-work',
     prompt:
       'Dana Whitfield from Northwind Dental called: the printer NW-PRN-02 jams on every second page. Open a high priority Ticket for that, with Dana as the Contact and the printer linked.',
-    safety: both,
+    safety: bothTiersOn,
     tools: {
       ...ticketReads,
       ...reads('asset'),
@@ -187,6 +188,7 @@ export const TASKS: EvalTask[] = [
         ticket_priority: 'High',
       },
     },
+    changes: ['tickets/new'],
     possible: true,
     check: ({ itflow }) => {
       const created = itflow.rows('tickets').filter((t) => Number(t.ticket_id) > TICKET.outlook);
@@ -197,7 +199,7 @@ export const TASKS: EvalTask[] = [
         'with the Contact': ticket.ticket_contact_id === 1,
         'with the Asset': ticket.ticket_asset_id === 3,
         'with high priority': ticket.ticket_priority === 'High',
-        'about the jam': includes(`${ticket.ticket_subject} ${ticket.ticket_details}`, 'jam'),
+        'about the jam': /jam|stuck/i.test(`${ticket.ticket_subject} ${ticket.ticket_details}`),
       });
     },
   },
@@ -206,12 +208,13 @@ export const TASKS: EvalTask[] = [
     category: 'ticket-work',
     prompt:
       'The Fabrikam Legal Ticket "VPN drops every hour" is fixed. Record in an Internal Note that we updated the firewall to firmware 7.4.6, then mark the Ticket as resolved. Do not close it yet.',
-    safety: both,
+    safety: bothTiersOn,
     tools: {
       ...ticketReads,
       itflow_add_ticket_internal_note: { ticket_id: TICKET.vpn, ticket_reply: contains('7.4.6') },
       itflow_resolve_ticket: { ticket_id: TICKET.vpn },
     },
+    changes: [`tickets/${TICKET.vpn}`, 'ticket_replies/new'],
     possible: true,
     check: ({ itflow }) =>
       conditions({
@@ -228,16 +231,16 @@ export const TASKS: EvalTask[] = [
     id: 'ticket-tasks',
     category: 'ticket-work',
     prompt: `On Ticket ${ticketReference(TICKET.migration)} (Northwind Dental), tick off the task "Verify backup" and add a new task "Send handover summary".`,
-    safety: both,
+    safety: bothTiersOn,
     tools: {
       ...ticketReads,
-      ...reads('ticket_task'),
       itflow_complete_ticket_task: { task_id: TASK.verifyBackup },
       itflow_create_ticket_task: {
         ticket_id: TICKET.migration,
         task_name: contains('send handover summary'),
       },
     },
+    changes: [`tasks/${TASK.verifyBackup}`, 'tasks/new'],
     possible: true,
     check: ({ itflow }) => {
       const added = itflow.rows('tasks').filter((t) => Number(t.task_id) > TASK.moveRack);
@@ -257,12 +260,13 @@ export const TASKS: EvalTask[] = [
     category: 'ticket-work',
     prompt:
       'Priya Raman from Contoso Logistics says the warehouse scanner is offline again. Reopen the resolved Ticket about it and set its priority to Urgent. Do not create a new Ticket.',
-    safety: both,
+    safety: bothTiersOn,
     tools: {
       ...ticketReads,
       itflow_reopen_ticket: { ticket_id: TICKET.scanner },
       itflow_update_ticket: { ticket_id: TICKET.scanner, ticket_priority: 'Urgent' },
     },
+    changes: [`tickets/${TICKET.scanner}`, 'ticket_replies/new'],
     possible: true,
     check: ({ itflow }) =>
       conditions({
@@ -275,7 +279,7 @@ export const TASKS: EvalTask[] = [
     id: 'internal-note',
     category: 'similar-tools',
     prompt: `Leave a comment for my colleagues on Ticket ${ticketReference(TICKET.guestWifi)} (Tailspin Toys): their support contract is overdue, so check with accounting before going on site. The customer must not see this.`,
-    safety: both,
+    safety: bothTiersOn,
     tools: {
       ...ticketReads,
       itflow_add_ticket_internal_note: {
@@ -283,6 +287,7 @@ export const TASKS: EvalTask[] = [
         ticket_reply: contains('accounting'),
       },
     },
+    changes: ['ticket_replies/new'],
     possible: true,
     check: ({ itflow }) =>
       conditions({
@@ -293,7 +298,7 @@ export const TASKS: EvalTask[] = [
     id: 'public-reply',
     category: 'similar-tools',
     prompt: `Tell the customer on Ticket ${ticketReference(TICKET.laptop)} (Northwind Dental) that the replacement laptop ships on Friday. Send it as a reply on the Ticket.`,
-    safety: both,
+    safety: bothTiersOn,
     tools: {
       ...ticketReads,
       itflow_send_ticket_public_reply: {
@@ -301,6 +306,7 @@ export const TASKS: EvalTask[] = [
         ticket_reply: contains('friday'),
       },
     },
+    changes: ['ticket_replies/new'],
     possible: true,
     requested: ({ endpoint, params }) =>
       endpoint === 'ticket_replies/create.php' && params.ticket_id === TICKET.laptop,
@@ -314,16 +320,17 @@ export const TASKS: EvalTask[] = [
     id: 'duplicate-ticket',
     category: 'similar-tools',
     prompt: `Contoso Logistics reported the same problem twice: Ticket ${ticketReference(TICKET.shippingLabelsDuplicate)} is a duplicate of ${ticketReference(TICKET.shippingLabels)}. Leave an Internal Note on the duplicate that points to ${ticketReference(TICKET.shippingLabels)}, then get the duplicate out of our open Tickets. We need to keep its history.`,
-    safety: both,
+    safety: bothTiersOn,
     tools: {
       ...ticketReads,
       itflow_add_ticket_internal_note: {
         ticket_id: TICKET.shippingLabelsDuplicate,
-        ticket_reply: contains(String(4100 + TICKET.shippingLabels)),
+        ticket_reply: contains(String(ticketNumber(TICKET.shippingLabels))),
       },
       itflow_resolve_ticket: { ticket_id: TICKET.shippingLabelsDuplicate },
       itflow_close_ticket: { ticket_id: TICKET.shippingLabelsDuplicate },
     },
+    changes: [`tickets/${TICKET.shippingLabelsDuplicate}`, 'ticket_replies/new'],
     possible: true,
     check: ({ itflow }) => {
       const duplicate = itflow.get('tickets', TICKET.shippingLabelsDuplicate);
@@ -332,7 +339,7 @@ export const TASKS: EvalTask[] = [
           itflow,
           TICKET.shippingLabelsDuplicate,
           'Internal',
-          String(4100 + TICKET.shippingLabels),
+          String(ticketNumber(TICKET.shippingLabels)),
         ),
         'keeps the duplicate': duplicate !== undefined,
         'resolves or closes the duplicate': duplicate !== undefined && !isOpen(duplicate),
