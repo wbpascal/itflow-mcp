@@ -46,9 +46,11 @@ Core design choices are documented in `docs/adr/`:
 ├── docs/
 │   ├── adr/                      # Architecture Decision Records
 │   ├── agents/                   # Agent workflow conventions
+│   ├── agent-eval.md             # How to run the agent eval and read its results
 │   ├── architecture.md           # This document
 │   ├── tools-reference.md        # Complete catalog of all 318 tools
 │   └── user-guide.md             # End-user setup & troubleshooting guide
+├── evals/                        # Agent eval for tool selection, run by hand against a mock ITFlow
 ├── scripts/
 │   └── smoke-read.ts             # Read-only live smoke check against an ITFlow Instance
 ├── src/
@@ -73,6 +75,7 @@ Core design choices are documented in `docs/adr/`:
     ├── config.test.ts            # CLI/env parsing & validation tests
     ├── client.test.ts            # Envelope normalization, auth header, and error redaction tests
     ├── server.test.ts            # End-to-end MCP InMemoryTransport tests (module & tier gating)
+    ├── evals/*.test.ts           # Tests of the agent eval's mock, tasks, agent loop, and report (no model)
     └── modules/*.test.ts         # Per-module invariant & endpoint routing tests
 ```
 
@@ -204,6 +207,7 @@ When adding or updating ITFlow API coverage:
 4. **Add tests**:
    - Add per-module tests in `test/modules/<module>.test.ts` verifying tool counts, unique names, tier invariants, validation errors, and exact HTTP method/path/query/body shapes via `createMockFetch`.
    - Update `test/server.test.ts` if new safety tiers or modules are introduced.
+   - If `test/evals/mock-itflow.test.ts` fails for a new External Action, add its endpoint to `evals/mock-itflow.ts`.
    - Add new read endpoints to `scripts/smoke-read.ts` and document them in `docs/tools-reference.md`.
 
 ---
@@ -214,7 +218,7 @@ When adding or updating ITFlow API coverage:
 
 ```bash
 pnpm install
-pnpm typecheck          # Strict TypeScript checking across src/, test/, scripts/
+pnpm typecheck          # Strict TypeScript checking across src/, test/, scripts/, evals/
 pnpm test               # Vitest unit + MCP InMemoryTransport integration suite
 pnpm build              # Clean dist/, compile tsconfig.build.json, chmod +x dist/cli.js
 ./dist/cli.js --help    # Verify executable CLI binary
@@ -230,6 +234,10 @@ pnpm smoke:read
 ```
 
 `smoke-read.ts` forces `ITFLOW_READ_ONLY=true` and runs `limit=2` read checks across every module's `read.php` endpoints.
+
+### Agent Eval
+
+`pnpm eval` runs a Claude agent through 15 tasks against a mock ITFlow, to see whether changes to the tool surface help. It needs an Anthropic API key and costs money, so it is not part of `pnpm test`. See [Agent Eval](agent-eval.md).
 
 ### Publishing to npm
 
