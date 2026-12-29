@@ -1,5 +1,8 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { ItflowClient } from '../src/client.js';
 import { parseConfig, type SafetyPolicy } from '../src/config.js';
@@ -35,20 +38,27 @@ export function evalConfig(modules: string | undefined, safety: Partial<SafetyPo
   return parsed.config;
 }
 
-export async function openSession(options: {
+export interface ServerOptions {
+  /** Value of ITFLOW_MODULES; undefined for the default profile. */
   modules: string | undefined;
   safety?: Partial<SafetyPolicy>;
   itflow: MockItflow;
-}): Promise<Session> {
+}
+
+function createServerOnMock(options: ServerOptions) {
   const config = evalConfig(options.modules, options.safety);
-  const { server } = createItflowServer({
+  return createItflowServer({
     config,
     client: new ItflowClient({
       baseUrl: config.baseUrl,
       apiKey: config.apiKey,
       fetchImpl: options.itflow.fetchImpl,
     }),
-  });
+  }).server;
+}
+
+export async function openSession(options: ServerOptions): Promise<Session> {
+  const server = createServerOnMock(options);
   const mcp = new Client({ name: 'itflow-mcp-eval', version: '1' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), mcp.connect(clientTransport)]);
@@ -69,5 +79,43 @@ export async function openSession(options: {
       await mcp.close();
       await server.close();
     },
+  };
+}
+
+/** Serves the MCP server to another process on this machine, until it is closed. */
+export async function serveHttp(
+  options: ServerOptions,
+): Promise<{ url: string; close(): Promise<void> }> {
+  const http = createServer(async (request, response) => {
+    if (request.method !== 'POST') {
+      response.writeHead(405).end();
+      return;
+    }
+    // Without sessions, each request gets a server of its own. All state is in the mock.
+    const server = createServerOnMock(options);
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    response.on('close', () => void server.close());
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(request, response);
+    } catch (error) {
+      console.error(error);
+      if (!response.headersSent) response.writeHead(500);
+      response.end();
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    http.once('error', reject).listen(0, '127.0.0.1', resolve);
+  });
+  return {
+    url: `http://127.0.0.1:${(http.address() as AddressInfo).port}/mcp`,
+    close: () =>
+      new Promise((resolve) => {
+        http.close(() => resolve());
+        http.closeAllConnections();
+      }),
   };
 }

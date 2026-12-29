@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderReport, summarize } from '../../evals/report.js';
-import { openResults } from '../../evals/results.js';
+import { openResults, readResults } from '../../evals/results.js';
 import type { RunRecord } from '../../evals/run-task.js';
 import { SETUPS } from '../../evals/setups.js';
 
@@ -69,6 +69,7 @@ describe('report', () => {
   it('shows the numbers per setup, skipped setups and every problem', () => {
     const text = renderReport({
       commit: 'abc1234',
+      agent: 'Claude Code 9.9.9',
       model: 'claude-opus-5-6',
       effort: 'medium',
       runsPerTask: 1,
@@ -87,6 +88,7 @@ describe('report', () => {
       ],
     });
     expect(text).toContain('abc1234');
+    expect(text).toContain('Claude Code 9.9.9');
     expect(text).toContain('claude-opus-5-6');
     expect(text).toContain('| default, tool search | 50% (1/2) | 1 | 0 | 1000 | 50 | 1 | 0 | **fail** |');
     expect(text).toContain('Unknown module "core"');
@@ -96,6 +98,26 @@ describe('report', () => {
 });
 
 describe('result files', () => {
+  it('can be resumed: finished runs and unrequested actions are kept, errors are not', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'itflow-eval-'));
+    const results = openResults(directory, []);
+    const info = {
+      commit: 'abc1234', agent: 'Claude Code 9.9.9', model: 'm', effort: 'medium',
+      runs: 3, backend: 'claude-code', setups: [search.id], tasks: ['t'],
+    };
+    results.writeInfo(info);
+    expect(readResults(directory)).toEqual({ info, records: [] });
+
+    results.addRun(record({ run: 1 }));
+    results.addRun(record({ run: 2, error: 'limit' }));
+    results.addRun(record({ run: 3, error: 'limit', unrequested: ['delete: x'] }));
+    appendFileSync(join(directory, 'runs.jsonl'), '{"setup":"cut o');
+    expect(readResults(directory).records.map((r) => r.run)).toEqual([1, 3]);
+
+    results.addRun(record({ run: 2 }));
+    expect(readResults(directory).records.map((r) => r.run)).toEqual([1, 3, 2]);
+  });
+
   it('never contain API credentials', () => {
     const directory = mkdtempSync(join(tmpdir(), 'itflow-eval-'));
     const results = openResults(directory, ['sk-secret-1', '', undefined]);

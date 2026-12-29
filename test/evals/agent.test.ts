@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
-import type { CallModel } from '../../evals/agent.js';
+import { apiAgent, type CallModel } from '../../evals/agent.js';
 import { runTask } from '../../evals/run-task.js';
 import { SETUPS } from '../../evals/setups.js';
 import { TASKS } from '../../evals/tasks.js';
@@ -44,7 +44,7 @@ const run = (setupId: string, taskId: string, ...turns: Turn[]) => {
     task: task(taskId),
     run: 1,
     model: MODEL,
-    callModel: model.callModel,
+    agent: apiAgent(model.callModel),
   }).then((record) => ({ record, sent: model.sent }));
 };
 
