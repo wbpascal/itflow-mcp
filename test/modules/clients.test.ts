@@ -45,7 +45,7 @@ function tiersOf(pattern: RegExp) {
 
 describe('clients module tools', () => {
   it('exposes the expected number of uniquely named tools', () => {
-    expect(clientsModuleTools.length).toBe(34);
+    expect(clientsModuleTools.length).toBe(39);
     expect(new Set(clientsModuleTools.map((t) => t.name)).size).toBe(clientsModuleTools.length);
   });
 
@@ -197,5 +197,76 @@ describe('clients module tools', () => {
     expect(accepts('itflow_create_contact_note', note)).toBe(true);
     expect(accepts('itflow_create_contact_note', { ...note, contact_note: ' ' })).toBe(false);
     expect(accepts('itflow_create_contact_note', { ...note, contact_note_type: '' })).toBe(false);
+  });
+
+  it('covers vendor contacts with exact endpoints, bodies, and tiers', async () => {
+    const { ctx, last } = setup();
+
+    expect(tiersOf(/_vendor_contacts?$/)).toEqual({
+      itflow_list_vendor_contacts: 'read',
+      itflow_get_vendor_contact: 'read',
+      itflow_create_vendor_contact: 'write',
+      itflow_update_vendor_contact: 'write',
+      itflow_delete_vendor_contact: 'destructive',
+    });
+
+    await findTool('itflow_list_vendor_contacts').handler(
+      { vendor_id: 8, client_id: 0, limit: 10 },
+      ctx,
+    );
+    expect(last().method).toBe('GET');
+    expect(last().parsedUrl.pathname).toBe('/api/v1/vendor_contacts/read.php');
+    expect(Object.fromEntries(last().parsedUrl.searchParams)).toEqual({
+      vendor_id: '8',
+      client_id: '0',
+      limit: '10',
+      offset: '0',
+    });
+
+    await findTool('itflow_get_vendor_contact').handler({ vendor_contact_id: 12 }, ctx);
+    expect(last().parsedUrl.pathname).toBe('/api/v1/vendor_contacts/read.php');
+    expect(Object.fromEntries(last().parsedUrl.searchParams)).toEqual({ vendor_contact_id: '12' });
+
+    // An omitted client_id must not be sent as 0: ITFlow would refuse a Client's Vendor
+    await findTool('itflow_create_vendor_contact').handler(
+      { vendor_id: 8, vendor_contact_name: 'Sam Lee', vendor_contact_primary: true },
+      ctx,
+    );
+    expect(last().method).toBe('POST');
+    expect(last().parsedUrl.pathname).toBe('/api/v1/vendor_contacts/create.php');
+    expect(last().body).toEqual({
+      vendor_id: 8,
+      vendor_contact_name: 'Sam Lee',
+      vendor_contact_primary: 1,
+    });
+
+    // Empty strings clear fields; omitted ones must not be sent
+    await findTool('itflow_update_vendor_contact').handler(
+      { vendor_contact_id: 12, vendor_contact_title: '', vendor_contact_mobile: '5550100' },
+      ctx,
+    );
+    expect(last().parsedUrl.pathname).toBe('/api/v1/vendor_contacts/update.php');
+    expect(last().body).toEqual({
+      vendor_contact_id: 12,
+      vendor_contact_title: '',
+      vendor_contact_mobile: '5550100',
+    });
+
+    await findTool('itflow_delete_vendor_contact').handler(
+      { vendor_contact_id: 12, client_id: 5 },
+      ctx,
+    );
+    expect(last().parsedUrl.pathname).toBe('/api/v1/vendor_contacts/delete.php');
+    expect(last().body).toEqual({ vendor_contact_id: 12, client_id: 5 });
+
+    expect(accepts('itflow_list_vendor_contacts', {})).toBe(false);
+    expect(accepts('itflow_create_vendor_contact', { vendor_id: 8 })).toBe(false);
+    const update = (fields: object) =>
+      accepts('itflow_update_vendor_contact', { vendor_contact_id: 12, ...fields });
+    expect(update({ vendor_contact_name: '' })).toBe(false);
+    expect(update({ vendor_contact_email: '' })).toBe(true);
+    expect(update({ vendor_contact_primary: true })).toBe(true);
+    // ITFlow silently ignores an attempt to unset the main contact
+    expect(update({ vendor_contact_primary: false })).toBe(false);
   });
 });

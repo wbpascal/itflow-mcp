@@ -4,6 +4,7 @@ import { contactTools } from './contacts.js';
 import { contactNoteTools } from './contact-notes.js';
 import { locationTools } from './locations.js';
 import { vendorTools } from './vendors.js';
+import { vendorContactTools } from './vendor-contacts.js';
 
 export const clientsModuleTools: ToolDefinition[] = [
   ...clientTools,
@@ -11,4 +12,5 @@ export const clientsModuleTools: ToolDefinition[] = [
   ...contactNoteTools,
   ...locationTools,
   ...vendorTools,
+  ...vendorContactTools,
 ];
