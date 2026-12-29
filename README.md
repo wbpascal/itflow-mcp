@@ -124,13 +124,13 @@ To keep active tool count bounded for LLM tool-calling reliability, `@wpascal/it
 
 | Module | Resources Covered | Read | Tier 1 Write | Tier 2 External | Tier 3 Delete | Total |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `clients` | Clients, Contacts, Locations, Vendors | 8 | 16 | 0 | 4 | 28 |
-| `support` | Tickets, Recurring Tickets, Ticket Replies (Internal Notes / Public Replies), Ticket CCs, Projects | 9 | 20 | 3 | 3 | 35 |
-| `docs` | Assets, Software, Domains, Certificates, Networks, Services, Documents | 14 | 30 | 0 | 7 | 51 |
-| `billing` | Invoices & Items, Recurring Invoices & Items, Quotes & Items, Payments, Products, Taxes, Expenses, Accounts | 22 | 31 | 5 | 10 | 68 |
+| `clients` | Clients, Contacts, Contact Notes, Locations, Vendors, Vendor Contacts | 12 | 21 | 0 | 6 | 39 |
+| `support` | Tickets, Ticket Tasks, Recurring Tickets, Ticket Replies (Internal Notes / Public Replies), Ticket CCs, Projects | 11 | 24 | 3 | 4 | 42 |
+| `docs` | Assets, Asset Notes, Asset Interfaces, Software, Domains, Certificates, Networks, Network IPs, Racks & Rack Units, Services, Documents | 22 | 43 | 0 | 12 | 77 |
+| `billing` | Invoices & Items, Recurring Invoices & Items, Quotes & Items, Payments, Products, Taxes, Expenses, Recurring Expenses, Revenues, Transfers, Accounts | 28 | 40 | 5 | 13 | 86 |
 | `contracts` | Contracts (lifecycle, recurring links, signing, hour draws), Prepaid Hours Blocks | 2 | 11 | 1 | 2 | 16 |
 | `ops` | Calendars, Calendar Events, Trips, Tags, Categories, Roles, Agents & Agent Time | 15 | 6 | 2 | 3 | 26 |
-| **`all`** | All six Modules | **70** | **114** | **11** | **29** | **224** |
+| **`all`** | All six Modules | **90** | **145** | **11** | **40** | **286** |
 
 > **Excluded by design:** ITFlow's **Credential Vault** (`credentials/`) requires a separate decryption password and is intentionally not exposed.
 

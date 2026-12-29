@@ -192,7 +192,7 @@ describe('createItflowServer safety tiers and module profiles', () => {
       const { tools } = await harness.mcpClient.listTools();
       const names = new Set(tools.map((t) => t.name));
 
-      // Read + Tier 1 write tools from all 7 docs resources present
+      // Read + Tier 1 write tools from the docs resources present
       expect(names.has('itflow_list_assets')).toBe(true);
       expect(names.has('itflow_create_asset')).toBe(true);
       expect(names.has('itflow_renew_software')).toBe(true);
@@ -202,6 +202,8 @@ describe('createItflowServer safety tiers and module profiles', () => {
       expect(names.has('itflow_list_networks')).toBe(true);
       expect(names.has('itflow_list_services')).toBe(true);
       expect(names.has('itflow_create_document')).toBe(true);
+      expect(names.has('itflow_list_racks')).toBe(true);
+      expect(names.has('itflow_create_network_ip')).toBe(true);
 
       // Tier 3 destructive deletes hidden by default
       expect(names.has('itflow_delete_asset')).toBe(false);
@@ -211,6 +213,8 @@ describe('createItflowServer safety tiers and module profiles', () => {
       expect(names.has('itflow_delete_network')).toBe(false);
       expect(names.has('itflow_delete_service')).toBe(false);
       expect(names.has('itflow_delete_document')).toBe(false);
+      expect(names.has('itflow_delete_rack')).toBe(false);
+      expect(names.has('itflow_delete_network_ip')).toBe(false);
 
       // Other modules excluded
       expect(names.has('itflow_list_clients')).toBe(false);
