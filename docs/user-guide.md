@@ -209,4 +209,4 @@ ITFlow requires many entities (Clients, Contacts, Locations, Vendors, Assets, So
 
 - [Tools Reference](tools-reference.md) — Complete catalog of all 224 MCP tools by Module and safety tier
 - [Technical Architecture & Contributor Guide](architecture.md) — Codebase design, programmatic SDK usage, and adding new tools
-- [Domain Glossary](../CONTEXT.md) — Canonical project terminology
+- [Domain Glossary](../GLOSSARY.md) — Canonical project terminology

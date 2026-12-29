@@ -41,7 +41,7 @@ Core design choices are documented in `docs/adr/`:
 ## 2. Repository Layout
 
 ```text
-├── CONTEXT.md                    # Canonical domain glossary
+├── GLOSSARY.md                   # Canonical domain glossary
 ├── docs/
 │   ├── adr/                      # Architecture Decision Records
 │   ├── agents/                   # Agent workflow conventions
@@ -176,7 +176,7 @@ When adding or updating ITFlow API coverage:
    - Check whether `client_id` is required unconditionally in SQL (`AND <col>_client_id = $client_id`) vs optional (`if ($client_id != 0 ...)`). Use `writeClientIdSchema` vs `optionalWriteClientIdSchema` accordingly.
    - Audit for any outbound email/SMS/webhook calls (`billingEmailQueue`, `calendarSendInvites`, `contractSignatureSend`, etc.) and split into Tier 1 / Tier 2 tools if dual-mode.
 2. **Respect domain boundaries and vocabulary**:
-   - Follow canonical terminology from [CONTEXT.md](../CONTEXT.md) (use *Instance*, *Agent*, *API Key*, *Client*, *Contact*, *Asset*, *Software*, *Service*, *Archive*, *Delete*).
+   - Follow canonical terminology from [GLOSSARY.md](../GLOSSARY.md) (use *Instance*, *Agent*, *API Key*, *Client*, *Contact*, *Asset*, *Software*, *Service*, *Archive*, *Delete*).
    - Never expose Credential Vault endpoints (`credentials/`).
 3. **Define flat Zod schemas** (`src/modules/<module>/<resource>.ts`):
    - Reuse helpers from `src/tooling.ts`: `paginationSchema`, `optionalClientIdSchema`, `writeClientIdSchema`, `optionalWriteClientIdSchema`, `isoDateSchema`, `requiredIsoDateSchema`, `toItflowFlag`.

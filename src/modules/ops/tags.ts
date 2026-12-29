@@ -7,7 +7,7 @@ import {
   type ToolDefinition,
 } from '../../tooling.js';
 
-// Note: Credential Vault ("credential") is explicitly excluded per CONTEXT.md.
+// Note: Credential Vault ("credential") is explicitly excluded per GLOSSARY.md.
 const tagKindSchema = z
   .enum([
     'client',
