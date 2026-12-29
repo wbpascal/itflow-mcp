@@ -48,7 +48,7 @@ describe('billing module tools', () => {
         expect(tool.tier).toBe('write');
       }
     }
-    expect(billingModuleTools.length).toBe(76);
+    expect(billingModuleTools.length).toBe(86);
   });
 
   it('routes invoice CRUD, mark_sent, send (Tier 2), cancel, delete, and invoice_items endpoints', async () => {
@@ -452,5 +452,149 @@ describe('billing module tools', () => {
     expect(accepts(update, { recurring_expense_id: 7, recurring_expense_amount: 0 })).toBe(false);
     expect(accepts(update, { recurring_expense_id: 7, recurring_expense_markup: 1001 })).toBe(false);
     expect(accepts('itflow_create_recurring_expense', { recurring_expense_amount: 5 })).toBe(false);
+  });
+
+  it('routes revenue and transfer tools with exact queries and bodies', async () => {
+    const { fetchImpl, requests } = createMockFetch((req) => {
+      const { pathname } = req.parsedUrl;
+      if (pathname.endsWith('read.php')) {
+        return { body: { success: 'True', count: 1, data: [{ id: 1 }] } };
+      }
+      if (pathname.endsWith('create.php')) {
+        return { body: { success: 'True', count: '1', data: [{ insert_id: 12 }] } };
+      }
+      return { body: { success: 'True', count: 1 } };
+    });
+    const ctx = makeCtx(
+      new ItflowClient({ baseUrl: 'https://itflow.hyperneon.io', apiKey: 'k', fetchImpl }),
+    );
+    const call = async (name: string, args: Record<string, unknown>) => {
+      // Parse as the MCP server does, so that unknown fields are dropped
+      const result = await findTool(name).handler(
+        z.object(findTool(name).inputSchema).parse(args),
+        ctx,
+      );
+      const { method, parsedUrl, body } = requests.at(-1)!;
+      const path = parsedUrl.pathname.replace('/api/v1/', '') + parsedUrl.search;
+      return { result, request: [method, path, body] };
+    };
+
+    expect((await call('itflow_list_revenues', { client_id: 0, limit: 5 })).request).toEqual([
+      'GET',
+      'revenues/read.php?client_id=0&limit=5&offset=0',
+      undefined,
+    ]);
+    expect(await call('itflow_get_revenue', { revenue_id: 12, client_id: 5 })).toEqual({
+      result: { item: { id: 1 } },
+      request: ['GET', 'revenues/read.php?revenue_id=12&client_id=5', undefined],
+    });
+
+    const revenue = {
+      revenue_date: '2026-12-01',
+      revenue_amount: -25.5,
+      revenue_account_id: 3,
+      revenue_category_id: 4,
+    };
+    expect(await call('itflow_create_revenue', { client_id: 5, ...revenue })).toEqual({
+      result: { insert_id: 12 },
+      request: [
+        'POST',
+        'revenues/create.php',
+        { client_id: 5, revenue_client_id: 5, ...revenue },
+      ],
+    });
+    expect((await call('itflow_create_revenue', revenue)).request[2]).toEqual({
+      client_id: 0,
+      revenue_client_id: 0,
+      ...revenue,
+    });
+
+    const revenueUpdate = {
+      revenue_id: 12,
+      client_id: 5,
+      revenue_client_id: 6,
+      revenue_payment_method: '',
+      revenue_reference: '',
+    };
+    expect((await call('itflow_update_revenue', revenueUpdate)).request).toEqual([
+      'POST',
+      'revenues/update.php',
+      revenueUpdate,
+    ]);
+    expect((await call('itflow_delete_revenue', { revenue_id: 12 })).request).toEqual([
+      'POST',
+      'revenues/delete.php',
+      { revenue_id: 12, client_id: 0 },
+    ]);
+
+    expect((await call('itflow_list_transfers', { account_id: 3 })).request).toEqual([
+      'GET',
+      'transfers/read.php?account_id=3&limit=50&offset=0',
+      undefined,
+    ]);
+    expect((await call('itflow_get_transfer', { transfer_id: 12 })).request).toEqual([
+      'GET',
+      'transfers/read.php?transfer_id=12',
+      undefined,
+    ]);
+
+    const transfer = {
+      transfer_date: '2026-12-02',
+      transfer_amount: 500,
+      transfer_from_account_id: 3,
+      transfer_to_account_id: 8,
+      transfer_method: 'Bank Transfer',
+    };
+    expect(await call('itflow_create_transfer', { client_id: 5, ...transfer })).toEqual({
+      result: { insert_id: 12 },
+      request: ['POST', 'transfers/create.php', transfer],
+    });
+    const transferUpdate = { transfer_id: 12, transfer_amount: 450, transfer_notes: '' };
+    expect(
+      (await call('itflow_update_transfer', { client_id: 5, ...transferUpdate })).request,
+    ).toEqual(['POST', 'transfers/update.php', transferUpdate]);
+    expect((await call('itflow_delete_transfer', { client_id: 5, transfer_id: 12 })).request).toEqual(
+      ['POST', 'transfers/delete.php', { transfer_id: 12 }],
+    );
+
+    for (const tool of billingModuleTools.filter((t) => t.name.includes('transfer'))) {
+      expect(tool.inputSchema).not.toHaveProperty('client_id');
+    }
+  });
+
+  it('validates revenue and transfer amounts and dates, and surfaces the reconciled lock', async () => {
+    const revenue = {
+      revenue_date: '2026-12-01',
+      revenue_amount: 25,
+      revenue_account_id: 3,
+      revenue_category_id: 4,
+    };
+    expect(accepts('itflow_create_revenue', revenue)).toBe(true);
+    expect(accepts('itflow_create_revenue', { ...revenue, revenue_amount: 0 })).toBe(false);
+    expect(accepts('itflow_create_revenue', { ...revenue, revenue_category_id: undefined })).toBe(false);
+    expect(accepts('itflow_update_revenue', { revenue_id: 12, revenue_date: '' })).toBe(false);
+
+    const transfer = {
+      transfer_date: '2026-12-02',
+      transfer_amount: 500,
+      transfer_from_account_id: 3,
+      transfer_to_account_id: 8,
+    };
+    expect(accepts('itflow_create_transfer', transfer)).toBe(true);
+    expect(accepts('itflow_create_transfer', { ...transfer, transfer_amount: -5 })).toBe(false);
+    expect(accepts('itflow_create_transfer', { ...transfer, transfer_to_account_id: undefined })).toBe(false);
+
+    const message =
+      'It cleared on the Checking statement to Nov 30, 2026 - undo that reconciliation to delete it.';
+    const { fetchImpl } = createMockFetch(() => ({
+      status: 400,
+      body: { success: 'False', message },
+    }));
+    const ctx = makeCtx(
+      new ItflowClient({ baseUrl: 'https://itflow.hyperneon.io', apiKey: 'k', fetchImpl }),
+    );
+    await expect(
+      findTool('itflow_delete_revenue').handler({ revenue_id: 12 }, ctx),
+    ).rejects.toThrow(message);
   });
 });
