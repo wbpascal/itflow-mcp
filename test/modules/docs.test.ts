@@ -54,7 +54,7 @@ describe('docs module tools', () => {
         expect(tool.tier).toBe('write');
       }
     }
-    expect(docsModuleTools.length).toBe(77);
+    expect(docsModuleTools.length).toBe(81);
   });
 
   it('routes asset reads, creates (with specs/contacts), updates, and lifecycle endpoints', async () => {
