@@ -168,7 +168,7 @@ export class ItflowClient {
     this.apiKey = options.apiKey;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
-    this.userAgent = options.userAgent ?? 'itflow-mcp/0.1.0';
+    this.userAgent = options.userAgent ?? 'itflow-mcp/0.2.0';
   }
 
   buildEndpointUrl(endpointPath: string, query?: QueryParams): string {
