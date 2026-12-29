@@ -20,6 +20,10 @@ _Avoid_: Token, secret, password
 A logical group of related ITFlow resources (`clients`, `support`, `docs`, `billing`, `contracts`, or `ops`) that can be enabled or disabled together at startup.
 _Avoid_: Plugin, pack, namespace
 
+**Core Preset**:
+A small selection of the most used tools across several Modules, for AI assistants that load every tool up front. It is not itself a Module.
+_Avoid_: Core module, lite mode, minimal profile
+
 **External Action**:
 An ITFlow write operation that sends communications or triggers effects outside the Instance, such as emailing an invoice, sending a Public Reply to a Contact, or making content readable by Clients or the public.
 _Avoid_: Side effect, notification, broadcast

@@ -35,6 +35,7 @@ Core design choices are documented in `docs/adr/`:
 - [ADR-0001: Granular flat tools with configurable module profiles](adr/0001-granular-tools-with-module-profiles.md)
 - [ADR-0002: Three-tier write safety model](adr/0002-three-tier-write-safety.md)
 - [ADR-0003: Normalized response envelopes with raw ITFlow record fields](adr/0003-normalized-envelope-raw-record-fields.md)
+- [ADR-0004: Filter and order lists inside the MCP server](adr/0004-filter-lists-inside-the-server.md)
 
 ---
 
