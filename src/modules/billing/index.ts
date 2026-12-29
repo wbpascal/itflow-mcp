@@ -5,6 +5,7 @@ import { invoiceTools } from './invoices.js';
 import { paymentTools } from './payments.js';
 import { productTools } from './products.js';
 import { quoteTools } from './quotes.js';
+import { recurringExpenseTools } from './recurring-expenses.js';
 import { recurringInvoiceTools } from './recurring-invoices.js';
 import { taxTools } from './taxes.js';
 
@@ -16,5 +17,6 @@ export const billingModuleTools: readonly ToolDefinition[] = [
   ...productTools,
   ...taxTools,
   ...expenseTools,
+  ...recurringExpenseTools,
   ...accountTools,
 ];
