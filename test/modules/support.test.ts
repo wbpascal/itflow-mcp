@@ -176,4 +176,119 @@ describe('support module tools', () => {
     await findTool('itflow_complete_project').handler({ project_id: 5 }, ctxFor(client));
     expect(requests[2]!.parsedUrl.pathname).toBe('/api/v1/projects/complete.php');
   });
+
+  it('covers recurring tickets with raise-now external and delete destructive', async () => {
+    const { fetchImpl, requests } = createMockFetch((req) => {
+      const path = req.parsedUrl.pathname;
+      if (path.endsWith('read.php')) {
+        return {
+          body: { success: 'True', count: 1, data: [{ recurring_ticket_id: 9, tasks: [] }] },
+        };
+      }
+      if (path.endsWith('create.php')) {
+        return {
+          body: {
+            success: 'True',
+            count: '1',
+            next_date: '2027-01-20',
+            data: [{ insert_id: 9 }],
+          },
+        };
+      }
+      if (path.endsWith('raise.php')) {
+        return {
+          body: { success: 'True', count: 1, ticket_id: 101, ticket_reference: 'TCK-101' },
+        };
+      }
+      return { body: { success: 'True', count: 1 } };
+    });
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.example.com',
+      apiKey: 'k',
+      fetchImpl,
+    });
+    const ctx = ctxFor(client);
+    const last = () => requests[requests.length - 1]!;
+
+    expect(supportModuleTools.length).toBe(35);
+    expect(findTool('itflow_create_recurring_ticket').tier).toBe('write');
+    expect(findTool('itflow_raise_recurring_ticket_now').tier).toBe('external');
+    expect(findTool('itflow_delete_recurring_ticket').tier).toBe('destructive');
+
+    await findTool('itflow_list_recurring_tickets').handler({ client_id: 3, limit: 10 }, ctx);
+    expect(last().parsedUrl.pathname).toBe('/api/v1/recurring_tickets/read.php');
+    expect(last().parsedUrl.searchParams.get('client_id')).toBe('3');
+
+    await findTool('itflow_get_recurring_ticket').handler({ recurring_ticket_id: 9 }, ctx);
+    expect(last().parsedUrl.searchParams.get('recurring_ticket_id')).toBe('9');
+
+    const beforeInvalid = requests.length;
+    await expect(
+      findTool('itflow_create_recurring_ticket').handler(
+        { client_id: 3, frequency: 'Monthly' },
+        ctx,
+      ),
+    ).rejects.toThrow(/subject/);
+    expect(requests.length).toBe(beforeInvalid);
+
+    const created = await findTool('itflow_create_recurring_ticket').handler(
+      {
+        client_id: 3,
+        subject: 'Backup check',
+        frequency: 'Monthly',
+        start_date: '2027-01-20',
+        repeat_on: '3WE',
+        billable: false,
+        tasks: ['Check logs', { name: 'Test restore', estimate: 30 }],
+      },
+      ctx,
+    );
+    expect(created).toEqual({ insert_id: 9, next_date: '2027-01-20' });
+    expect(last().parsedUrl.pathname).toBe('/api/v1/recurring_tickets/create.php');
+    expect(last().body).toEqual({
+      client_id: 3,
+      subject: 'Backup check',
+      frequency: 'Monthly',
+      start_date: '2027-01-20',
+      repeat_on: '3WE',
+      billable: 0,
+      tasks: ['Check logs', { name: 'Test restore', estimate: 30 }],
+    });
+
+    // Empty values clear fields; omitted ones must not be sent
+    await findTool('itflow_update_recurring_ticket').handler(
+      { recurring_ticket_id: 9, repeat_on: '', asset_ids: [], assigned_to: 0 },
+      ctx,
+    );
+    expect(last().parsedUrl.pathname).toBe('/api/v1/recurring_tickets/update.php');
+    expect(last().body).toEqual({
+      recurring_ticket_id: 9,
+      client_id: 0,
+      repeat_on: '',
+      asset_ids: [],
+      assigned_to: 0,
+    });
+
+    for (const [status, flag] of [
+      ['paused', 0],
+      ['active', 1],
+    ] as const) {
+      await findTool('itflow_set_recurring_ticket_status').handler(
+        { recurring_ticket_id: 9, client_id: 3, status },
+        ctx,
+      );
+      expect(last().parsedUrl.pathname).toBe('/api/v1/recurring_tickets/status.php');
+      expect(last().body).toEqual({ recurring_ticket_id: 9, client_id: 3, status: flag });
+    }
+
+    const raised = await findTool('itflow_raise_recurring_ticket_now').handler(
+      { recurring_ticket_id: 9 },
+      ctx,
+    );
+    expect(last().parsedUrl.pathname).toBe('/api/v1/recurring_tickets/raise.php');
+    expect(raised).toMatchObject({ ticket_id: 101, ticket_reference: 'TCK-101' });
+
+    await findTool('itflow_delete_recurring_ticket').handler({ recurring_ticket_id: 9 }, ctx);
+    expect(last().parsedUrl.pathname).toBe('/api/v1/recurring_tickets/delete.php');
+  });
 });

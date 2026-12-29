@@ -1,6 +1,6 @@
 # Tools Reference
 
-Complete catalog of all **217 MCP tools** exposed by `@wpascal/itflow-mcp`, organized by Module.
+Complete catalog of all **224 MCP tools** exposed by `@wpascal/itflow-mcp`, organized by Module.
 
 - **Default Modules**: `clients,support,docs`
 - **Default Safety Policy**: Read + Tier 1 (`write`) enabled; Tier 2 (`external`) requires `--allow-external-actions`; Tier 3 (`destructive`) requires `--allow-destructive`; `--read-only` disables all write tiers.
@@ -9,7 +9,7 @@ Complete catalog of all **217 MCP tools** exposed by `@wpascal/itflow-mcp`, orga
 ## Jump to Module
 
 - [Clients Module (`clients`)](#clients-module-clients) (28 tools)
-- [Support Module (`support`)](#support-module-support) (28 tools)
+- [Support Module (`support`)](#support-module-support) (35 tools)
 - [IT Documentation Module (`docs`)](#it-documentation-module-docs) (51 tools)
 - [Billing Module (`billing`)](#billing-module-billing) (68 tools)
 - [Contracts Module (`contracts`)](#contracts-module-contracts) (16 tools)
@@ -56,7 +56,7 @@ CRM records: Clients, Contacts, Locations, and Vendors. Included in the default 
 
 ## Support Module (`support`)
 
-Helpdesk & delivery: Tickets, Ticket Replies (Internal Notes & Public Replies), Ticket CCs, and Projects. Included in the default profile.
+Helpdesk & delivery: Tickets, Recurring Tickets, Ticket Replies (Internal Notes & Public Replies), Ticket CCs, and Projects. Included in the default profile.
 
 | Tool | Safety Tier | ITFlow Endpoint | Description |
 | --- | --- | --- | --- |
@@ -68,6 +68,13 @@ Helpdesk & delivery: Tickets, Ticket Replies (Internal Notes & Public Replies), 
 | `itflow_close_ticket` | Tier 1 (`write`) | `POST tickets/close.php` | Close an ITFlow Ticket (status 5). Note: in ITFlow, closed Tickets are final and cannot be reopened or edited. |
 | `itflow_reopen_ticket` | Tier 1 (`write`) | `POST tickets/reopen.php` | Reopen a Resolved ITFlow Ticket back to Open (closed Tickets cannot be reopened). |
 | `itflow_delete_ticket` | Tier 3 (`destructive`) | `POST tickets/delete.php` | Permanently delete an open/resolved ITFlow Ticket along with its replies, tasks, attachments, and history. Closed Tickets cannot be deleted. |
+| `itflow_list_recurring_tickets` | Read | `GET recurring_tickets/read.php` | List ITFlow Recurring Tickets (including paused ones, which have recurring_ticket_paused_at set), optionally filtered by client_id. |
+| `itflow_get_recurring_ticket` | Read | `GET recurring_tickets/read.php` | Fetch a single ITFlow Recurring Ticket by recurring_ticket_id, including its tasks, additional Assets, and template fill-ins. |
+| `itflow_create_recurring_ticket` | Tier 1 (`write`) | `POST recurring_tickets/create.php` | Schedule an ITFlow Ticket to be raised repeatedly for a Client. Raises nothing immediately; scheduled runs may later email the Client when ITFlow Client notifications are on. |
+| `itflow_update_recurring_ticket` | Tier 1 (`write`) | `POST recurring_tickets/update.php` | Update fields on an ITFlow Recurring Ticket. Omitted fields keep their current values; moving next_date re-anchors the schedule to that day. |
+| `itflow_set_recurring_ticket_status` | Tier 1 (`write`) | `POST recurring_tickets/status.php` | Pause or resume (activate) an ITFlow Recurring Ticket. Runs missed while paused are not raised on resume. |
+| `itflow_raise_recurring_ticket_now` | Tier 2 (`external`) | `POST recurring_tickets/raise.php` | External Action: Raise the next Ticket of an ITFlow Recurring Ticket immediately, emailing the Client when ITFlow Client notifications are on. Replaces the next scheduled run, which moves on. |
+| `itflow_delete_recurring_ticket` | Tier 3 (`destructive`) | `POST recurring_tickets/delete.php` | Permanently delete an ITFlow Recurring Ticket along with its tasks and additional Asset links. Tickets it already raised are kept. |
 | `itflow_list_ticket_replies` | Read | `GET ticket_replies/read.php` | List replies and Internal Notes across Tickets or for a specific ticket_id, optionally filtering by type (Internal, Public, or Client). |
 | `itflow_get_ticket_reply` | Read | `GET ticket_replies/read.php` | Fetch a single Ticket reply or Internal Note by ticket_reply_id. |
 | `itflow_add_ticket_internal_note` | Tier 1 (`write`) | `POST ticket_replies/create.php` | Add a staff-only Internal Note to an open ITFlow Ticket. Never emails the Contact or CCs. |

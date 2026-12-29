@@ -37,6 +37,7 @@ const READ_CHECKS: ReadonlyArray<{ label: string; endpoint: string }> = [
   { label: 'locations', endpoint: 'locations/read.php' },
   { label: 'vendors', endpoint: 'vendors/read.php' },
   { label: 'tickets', endpoint: 'tickets/read.php' },
+  { label: 'recurring_tickets', endpoint: 'recurring_tickets/read.php' },
   { label: 'ticket_replies', endpoint: 'ticket_replies/read.php' },
   { label: 'projects', endpoint: 'projects/read.php' },
   { label: 'assets', endpoint: 'assets/read.php' },
