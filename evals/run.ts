@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -99,7 +100,8 @@ function openBackend(backend: string): { agent: Agent; name: string; secrets: Ar
       return {
         agent: claudeCodeAgent(),
         name: `Claude Code ${version}`,
-        secrets: [email, process.env.CLAUDE_CODE_OAUTH_TOKEN],
+        // Tool results can name files in the home folder, and with it the user.
+        secrets: [email, process.env.CLAUDE_CODE_OAUTH_TOKEN, homedir()],
       };
     } catch (error) {
       throw new UsageError((error as Error).message);

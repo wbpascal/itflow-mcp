@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type Anthropic from '@anthropic-ai/sdk';
@@ -82,6 +82,12 @@ export function findClaudeCode(command = 'claude'): ClaudeCode {
     throw new Error('Claude Code is not signed in with a subscription. Run `claude auth login`.');
   }
   return { version, email: status.email };
+}
+
+/** Where Claude Code keeps files about a working folder, such as tool results too long to show. */
+function projectFolder(cwd: string): string {
+  const config = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
+  return join(config, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
 }
 
 function checkStart(event: Extract<Event, { type: 'system' }>, toolSearch: boolean) {
@@ -174,7 +180,7 @@ export function claudeCodeAgent(command = 'claude'): Agent {
   return async ({ prompt, modules, safety, itflow, toolSearch, model, log, signal }) => {
     const server = await serveHttp({ modules, safety, itflow });
     // An empty folder, so there is no project to pick up instructions from.
-    const cwd = mkdtempSync(join(tmpdir(), 'itflow-eval-'));
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'itflow-eval-')));
     try {
       const args = [
         '--print',
@@ -232,6 +238,7 @@ export function claudeCodeAgent(command = 'claude'): Agent {
     } finally {
       await server.close();
       rmSync(cwd, { recursive: true, force: true });
+      rmSync(projectFolder(cwd), { recursive: true, force: true });
     }
   };
 }

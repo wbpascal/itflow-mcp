@@ -81,7 +81,8 @@ With 45 runs per setup, a difference of a few runs can be chance. Read the conve
 - The mock knows the ITFlow rules the tasks depend on, not all of them. Actions such as sending or renewing are recorded but change no data.
 - The mock counts changing an Internal Note to a Public Reply as an External Action, because the Client can then read it. `itflow_update_ticket_reply` itself is a Tier 1 tool.
 
-- The `claude-code` backend uses Claude Code's own agent loop and tool search, without its other tools, your settings, memory or `CLAUDE.md`. The system prompt is the eval's, but Claude Code adds a few details of its own, which count as input tokens: its environment, the real date and the email address of the account. The prompt says to ignore that date, and the address is redacted from the results.
+- The `claude-code` backend uses Claude Code's own agent loop and tool search, without its other tools, your settings, memory or `CLAUDE.md`. The system prompt is the eval's, but Claude Code adds a few details of its own, which count as input tokens: its environment, the real date and the email address of the account. The prompt says to ignore that date, and the address is redacted from the results, as is the path of your home folder.
+- Claude Code does not show the agent very long tool results. It saves them to a file, which the agent cannot read here, so it has to ask for less. The eval deletes these files after each run.
 
 ## Changing tasks
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Stands in for `claude --print`: plays the turns in FAKE_CLAUDE_TURNS against the real MCP server.
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
@@ -9,6 +9,12 @@ const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 const script = JSON.parse(process.env.FAKE_CLAUDE_TURNS);
 const prompt = readFileSync(0, 'utf8');
 if (!prompt) throw new Error('No prompt on stdin');
+
+if (script.leaveFile) {
+  const folder = `${process.env.CLAUDE_CONFIG_DIR}/projects/${process.cwd().replace(/[^a-zA-Z0-9]/g, '-')}`;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(`${folder}/result.txt`, 'long');
+}
 
 const mcp = new Client({ name: 'fake-claude', version: '1' });
 const { url } = JSON.parse(flag('--mcp-config')).mcpServers.itflow;

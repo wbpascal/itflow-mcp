@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claudeCodeAgent, cleanEnv } from '../../evals/claude-code.js';
@@ -100,6 +103,15 @@ describe('a run in Claude Code', () => {
     expect(await error({ mcp_servers: [] })).toMatch(/did not connect/);
     expect(await error({ tools: ['ToolSearch', 'Bash'] })).toMatch(/Bash/);
     expect(await error({ tools: [] })).toMatch(/no tool search/);
+  });
+
+  it('removes the files Claude Code saved for the run, and no others', async () => {
+    const config = mkdtempSync(join(tmpdir(), 'itflow-config-'));
+    mkdirSync(join(config, 'projects', 'other'), { recursive: true });
+    vi.stubEnv('CLAUDE_CONFIG_DIR', config);
+    const record = await run('default-full', 'delete-disabled', { leaveFile: true, end: [result()] });
+    expect(record.error).toBeUndefined();
+    expect(readdirSync(join(config, 'projects'))).toEqual(['other']);
   });
 
   it('reports a process that ends without a result', async () => {
