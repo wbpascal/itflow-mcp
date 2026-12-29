@@ -48,6 +48,8 @@ const READ_CHECKS: ReadonlyArray<{ label: string; endpoint: string }> = [
   { label: 'racks', endpoint: 'racks/read.php' },
   { label: 'services', endpoint: 'services/read.php' },
   { label: 'documents', endpoint: 'documents/read.php' },
+  { label: 'files', endpoint: 'files/read.php' },
+  { label: 'folders', endpoint: 'folders/read.php' },
   { label: 'invoices', endpoint: 'invoices/read.php' },
   { label: 'recurring_inv', endpoint: 'recurring_invoices/read.php' },
   { label: 'quotes', endpoint: 'quotes/read.php' },
