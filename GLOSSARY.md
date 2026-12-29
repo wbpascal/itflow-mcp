@@ -58,6 +58,14 @@ _Avoid_: License key, serial, credential
 A logical business service documented in ITFlow that links Assets, Contacts, Vendors, and Documents.
 _Avoid_: App, system, component
 
+**File**:
+An uploaded file stored for a Client, such as a configuration backup or PDF. Unlike a Document, its content is not written or edited in ITFlow.
+_Avoid_: Attachment, upload, document
+
+**Folder**:
+A container that organizes a Client's Files and Documents, optionally nested inside another Folder.
+_Avoid_: Directory, category
+
 **Knowledge Base Article**:
 An article written once for use across Clients, readable by Agents only, by chosen Clients, or by anyone. Unlike a Document, it does not belong to a Client.
 _Avoid_: KB doc, help page, document
