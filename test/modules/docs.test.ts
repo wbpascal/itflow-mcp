@@ -54,7 +54,7 @@ describe('docs module tools', () => {
         expect(tool.tier).toBe('write');
       }
     }
-    expect(docsModuleTools.length).toBe(62);
+    expect(docsModuleTools.length).toBe(67);
   });
 
   it('routes asset reads, creates (with specs/contacts), updates, and lifecycle endpoints', async () => {
@@ -498,5 +498,63 @@ describe('network IP tools', () => {
     expect(accepts('itflow_update_network_ip', { ip_id: 9, ip_type: 'Virtual' })).toBe(true);
     expect(accepts('itflow_update_network_ip', { ip_id: 9, ip_type: 'DHCP' })).toBe(false);
     expect(accepts('itflow_update_network_ip', { ip_id: 9, ip_address: '' })).toBe(false);
+  });
+});
+
+describe('asset interface tools', () => {
+  it('never reports has_more, because ITFlow returns every interface at once', async () => {
+    const data = Array.from({ length: 52 }, (_, i) => ({ interface_id: String(i + 1) }));
+    const { requests, call } = setup(() => ({ body: { success: 'True', count: 52, data } }));
+
+    const listed = await call('itflow_list_asset_interfaces', { asset_id: 42, client_id: 5 });
+    expect(requests[0]!.method).toBe('GET');
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/asset_interfaces/read.php');
+    expect(requests[0]!.parsedUrl.searchParams.get('asset_id')).toBe('42');
+    expect(requests[0]!.parsedUrl.searchParams.get('client_id')).toBe('5');
+    expect(listed).toEqual({ count: 52, limit: 52, offset: 0, has_more: false, items: data });
+
+    const shape = findTool('itflow_list_asset_interfaces').inputSchema;
+    expect(Object.keys(shape).sort()).toEqual(['asset_id', 'client_id']);
+    expect(accepts('itflow_list_asset_interfaces', { client_id: 5 })).toBe(false);
+  });
+
+  it('gets one interface with its connection', async () => {
+    const item = { interface_id: '8', connected_to: { interface_id: 12, asset_id: 43 } };
+    const { requests, call } = setup(() => ({ body: { success: 'True', count: 1, data: [item] } }));
+    expect(await call('itflow_get_asset_interface', { interface_id: 8 })).toEqual({ item });
+    expect(Object.fromEntries(requests[0]!.parsedUrl.searchParams)).toEqual({ interface_id: '8' });
+  });
+
+  it('creates and updates with warnings passed through, and unplugs with 0', async () => {
+    const warnings = ['10.0.0.9 is also on nas-01 eth0'];
+    const { requests, call } = setup((req) =>
+      req.parsedUrl.pathname.endsWith('create.php')
+        ? created({ warnings })
+        : { body: { success: 'True', count: 1, warnings } },
+    );
+
+    const fields = {
+      client_id: 5,
+      asset_id: 42,
+      interface_name: 'eth0',
+      interface_ip: '10.0.0.9',
+      interface_network_id: 4,
+      connected_to: 12,
+    };
+    expect(
+      await call('itflow_create_asset_interface', { ...fields, interface_primary: true }),
+    ).toEqual({ insert_id: 7, warnings });
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/asset_interfaces/create.php');
+    expect(requests[0]!.body).toEqual({ ...fields, interface_primary: 1 });
+
+    const update = { interface_id: 7, interface_ip: '', interface_network_id: 0, connected_to: 0 };
+    expect(accepts('itflow_update_asset_interface', update)).toBe(true);
+    expect(await call('itflow_update_asset_interface', update)).toEqual({ count: 1, warnings });
+    expect(requests[1]!.parsedUrl.pathname).toBe('/api/v1/asset_interfaces/update.php');
+    expect(requests[1]!.body).toEqual(update);
+
+    await call('itflow_delete_asset_interface', { client_id: 5, interface_id: 7 });
+    expect(requests[2]!.parsedUrl.pathname).toBe('/api/v1/asset_interfaces/delete.php');
+    expect(requests[2]!.body).toEqual({ client_id: 5, interface_id: 7 });
   });
 });
