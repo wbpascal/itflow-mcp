@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ItflowClient } from '../../src/client.js';
 import { clientsModuleTools } from '../../src/modules/clients/index.js';
 import { createMockFetch } from '../helpers/mock-fetch.js';
@@ -9,7 +10,45 @@ function findTool(name: string) {
   return tool;
 }
 
+function setup() {
+  const { fetchImpl, requests } = createMockFetch((req) => {
+    const path = req.parsedUrl.pathname;
+    if (path.endsWith('read.php')) {
+      return { body: { success: 'True', count: 1, data: [{ id: 1 }] } };
+    }
+    if (path.endsWith('create.php')) {
+      return { body: { success: 'True', count: '1', data: [{ insert_id: 12 }] } };
+    }
+    return { body: { success: 'True', count: 1 } };
+  });
+  const client = new ItflowClient({
+    baseUrl: 'https://itflow.example.com',
+    apiKey: 'k',
+    fetchImpl,
+  });
+  const ctx = {
+    client,
+    safety: { readOnly: false, allowExternalActions: false, allowDestructive: true },
+  };
+  return { ctx, requests, last: () => requests[requests.length - 1]! };
+}
+
+function accepts(name: string, args: unknown) {
+  return z.object(findTool(name).inputSchema).safeParse(args).success;
+}
+
+function tiersOf(pattern: RegExp) {
+  return Object.fromEntries(
+    clientsModuleTools.filter((t) => pattern.test(t.name)).map((t) => [t.name, t.tier]),
+  );
+}
+
 describe('clients module tools', () => {
+  it('exposes the expected number of uniquely named tools', () => {
+    expect(clientsModuleTools.length).toBe(34);
+    expect(new Set(clientsModuleTools.map((t) => t.name)).size).toBe(clientsModuleTools.length);
+  });
+
   it('maps client creation fields including boolean flags and omits client_id', async () => {
     const { fetchImpl, requests } = createMockFetch(() => ({
       body: { success: 'True', count: '1', contract_id: 9, data: [{ insert_id: 15 }] },
@@ -99,5 +138,64 @@ describe('clients module tools', () => {
     await findTool('itflow_archive_location').handler({ client_id: 5, location_id: 2 }, ctx);
     expect(requests[1]!.parsedUrl.pathname).toBe('/api/v1/locations/archive.php');
     expect(requests[1]!.body).toEqual({ client_id: 5, location_id: 2 });
+  });
+
+  it('covers contact notes with exact endpoints, bodies, and tiers', async () => {
+    const { ctx, last } = setup();
+
+    expect(tiersOf(/_contact_notes?$/)).toEqual({
+      itflow_list_contact_notes: 'read',
+      itflow_get_contact_note: 'read',
+      itflow_create_contact_note: 'write',
+      itflow_archive_contact_note: 'write',
+      itflow_unarchive_contact_note: 'write',
+      itflow_delete_contact_note: 'destructive',
+    });
+
+    await findTool('itflow_list_contact_notes').handler(
+      { contact_id: 4, client_id: 5, limit: 10, offset: 20 },
+      ctx,
+    );
+    expect(last().method).toBe('GET');
+    expect(last().parsedUrl.pathname).toBe('/api/v1/contact_notes/read.php');
+    expect(Object.fromEntries(last().parsedUrl.searchParams)).toEqual({
+      contact_id: '4',
+      client_id: '5',
+      limit: '10',
+      offset: '20',
+    });
+
+    await findTool('itflow_get_contact_note').handler({ contact_note_id: 12 }, ctx);
+    expect(last().parsedUrl.pathname).toBe('/api/v1/contact_notes/read.php');
+    expect(Object.fromEntries(last().parsedUrl.searchParams)).toEqual({ contact_note_id: '12' });
+
+    const created = await findTool('itflow_create_contact_note').handler(
+      { contact_id: 4, contact_note_type: 'Call', contact_note: 'Prefers mornings' },
+      ctx,
+    );
+    expect(created).toEqual({ insert_id: 12 });
+    expect(last().method).toBe('POST');
+    expect(last().parsedUrl.pathname).toBe('/api/v1/contact_notes/create.php');
+    expect(last().body).toEqual({
+      contact_id: 4,
+      contact_note_type: 'Call',
+      contact_note: 'Prefers mornings',
+    });
+
+    for (const op of ['archive', 'unarchive', 'delete']) {
+      await findTool(`itflow_${op}_contact_note`).handler(
+        { contact_note_id: 12, client_id: 5 },
+        ctx,
+      );
+      expect(last().method).toBe('POST');
+      expect(last().parsedUrl.pathname).toBe(`/api/v1/contact_notes/${op}.php`);
+      expect(last().body).toEqual({ contact_note_id: 12, client_id: 5 });
+    }
+
+    expect(accepts('itflow_list_contact_notes', { client_id: 5 })).toBe(false);
+    const note = { contact_id: 4, contact_note_type: 'Call', contact_note: 'Hi' };
+    expect(accepts('itflow_create_contact_note', note)).toBe(true);
+    expect(accepts('itflow_create_contact_note', { ...note, contact_note: ' ' })).toBe(false);
+    expect(accepts('itflow_create_contact_note', { ...note, contact_note_type: '' })).toBe(false);
   });
 });
