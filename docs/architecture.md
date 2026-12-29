@@ -6,7 +6,7 @@ This document describes the internal architecture of `@wpascal/itflow-mcp`, its 
 
 ## 1. Architectural Overview
 
-`@wpascal/itflow-mcp` is a zero-daemon, stateless `stdio` MCP server written in strict TypeScript (ESM, Node `>= 20`). Each running process targets a single self-hosted ITFlow **Instance** and translates MCP tool calls into authenticated HTTP requests against ITFlow's `api/v1/` PHP endpoints.
+`@wpascal/itflow-mcp` is a zero-daemon, stateless `stdio` MCP server written in strict TypeScript (ESM, Node `>= 22`). Each running process targets a single self-hosted ITFlow **Instance** and translates MCP tool calls into authenticated HTTP requests against ITFlow's `api/v1/` PHP endpoints.
 
 ```mermaid
 flowchart LR
@@ -15,7 +15,7 @@ flowchart LR
     Config["src/config.ts\nparseConfig()"]
     Server["src/server.ts\ncreateItflowServer()"]
     Filter["Safety Tier & Module Filter\nisTierEnabled() + MODULE_TOOLS"]
-    Tools["src/modules/*\n217 Granular ToolDefinitions"]
+    Tools["src/modules/*\n318 Granular ToolDefinitions"]
     HTTP["src/client.ts\nItflowClient (fetch + X-API-Key)"]
     ITFlow["Self-Hosted ITFlow Instance\n/api/v1/**/*.php"]
 
@@ -46,7 +46,7 @@ Core design choices are documented in `docs/adr/`:
 │   ├── adr/                      # Architecture Decision Records
 │   ├── agents/                   # Agent workflow conventions
 │   ├── architecture.md           # This document
-│   ├── tools-reference.md        # Complete catalog of all 286 tools
+│   ├── tools-reference.md        # Complete catalog of all 318 tools
 │   └── user-guide.md             # End-user setup & troubleshooting guide
 ├── scripts/
 │   └── smoke-read.ts             # Read-only live smoke check against an ITFlow Instance
@@ -59,14 +59,16 @@ Core design choices are documented in `docs/adr/`:
 │   ├── server.ts                 # createItflowServer() factory wiring McpServer + tools
 │   └── modules/
 │       ├── index.ts              # MODULE_TOOLS registry & getToolsForModules()
-│       ├── clients/              # Clients, Contacts, Contact Notes, Locations, Vendors, Vendor Contacts (39 tools)
-│       ├── support/              # Tickets, Ticket Tasks, Recurring Tickets, Ticket Replies, Ticket CCs, Projects (42 tools)
-│       ├── docs/                 # Assets, Asset Notes, Asset Interfaces, Software, Domains, Certificates, Networks, Network IPs, Racks, Services, Documents (77 tools)
+│       ├── clients/              # Clients, Contacts, Contact Notes, Portal Invites, Locations, Vendors, Vendor Contacts (42 tools)
+│       ├── support/              # Tickets, Ticket Tasks, Task Approvals, Recurring Tickets, Ticket Replies, Ticket CCs, Projects (45 tools)
+│       ├── docs/                 # Assets, Asset Notes, Asset Interfaces, Software, Software Keys, Domains, Certificates, Networks, Network IPs, Racks, Services, Documents, Files, Folders, Knowledge Base Articles (103 tools)
 │       ├── billing/              # Invoices, Recurring Invoices, Quotes, Payments, Products, Taxes, Expenses, Recurring Expenses, Revenues, Transfers, Accounts (86 tools)
 │       ├── contracts/            # Contracts, Contract Prepaid Hours (16 tools)
 │       └── ops/                  # Calendars, Events, Trips, Tags, Categories, Roles, Agents (26 tools)
 └── test/
     ├── helpers/mock-fetch.ts     # In-memory fetch mock recording method, URL, headers, and JSON body
+    ├── helpers/module-harness.ts # Calls tools through their input schema against the fetch mock
+    ├── helpers/make-pdf.ts       # Builds small PDFs for the file content tests
     ├── config.test.ts            # CLI/env parsing & validation tests
     ├── client.test.ts            # Envelope normalization, auth header, and error redaction tests
     ├── server.test.ts            # End-to-end MCP InMemoryTransport tests (module & tier gating)
@@ -84,6 +86,7 @@ Core design choices are documented in `docs/adr/`:
 - **URL normalization (`normalizeBaseUrl`)**: validates `http:` / `https:`, strips query/hash, removes trailing slashes, and strips a trailing `/api/v1` so users can paste either `https://itflow.example.com` or `https://itflow.example.com/itflow/api/v1`.
 - **Module parsing (`parseModules`)**: splits comma-separated names, deduplicates preserving order, expands `all` to all six `MODULE_NAMES`, and rejects unknown module names with `ConfigError`.
 - **Safety policy (`SafetyPolicy`)**: `{ readOnly, allowExternalActions, allowDestructive }`. All three default to `false` (meaning Read + Tier 1 internal writes enabled; Tier 2 and Tier 3 disabled).
+- **Readable file types (`parseFileReadExtensions`)**: a comma-separated list that replaces the default, normalized to lowercase without a leading dot. `none` becomes an empty list, which turns reading off. Handlers get the list as `fileReadExtensions` on `ToolContext`.
 
 ### HTTP Client & Envelope Normalization (`src/client.ts`)
 
@@ -97,13 +100,14 @@ Core design choices are documented in `docs/adr/`:
   - `get(endpoint, params, label)` -> `GET` returning `{ item }`, throwing `ItflowApiError` with `code: 'not_found'` if empty or `"No resource ..."`.
   - `create(endpoint, body)` -> `POST` extracting numeric `data[0].insert_id` plus any top-level metadata fields (e.g., `invoice_reference`, `ticket_reference`, `url`).
   - `mutate(endpoint, body)` -> `POST` returning `{ count, ...extraFields }`, also preserving non-empty `message` (e.g. `recurring_invoices/status.php`) and array `data` as `items` (e.g. `tags/update.php`).
-- **Error taxonomy (`ItflowApiError`)**: classifies failures into `http`, `api`, `not_found`, `network`, or `parse`, converted into `{ isError: true, content: [...] }` by `formatToolError()`.
+  - `download(endpoint, query, maxBytes)` -> `GET` returning raw bytes, for `files/download.php`. It stops reading once `maxBytes` is exceeded (`too_large`). Only `application/octet-stream` counts as a file, so a JSON failure or a proxy's login page becomes an `ItflowApiError` and is never returned as content.
+- **Error taxonomy (`ItflowApiError`)**: classifies failures into `http`, `api`, `not_found`, `network`, `parse`, or `too_large`, converted into `{ isError: true, content: [...] }` by `formatToolError()`.
 
 ### Tool Registration & Safety Filtering (`src/tooling.ts`, `src/server.ts`)
 
-Every tool is declared with `defineTool({ name, title, description, module, tier, idempotent?, inputSchema, handler })`:
+Every tool is declared with `defineTool({ name, title, description, module, tier, idempotent?, isAvailable?, inputSchema, handler })`:
 
-- `createItflowServer()` iterates `getToolsForModules(config.modules)` and skips any tool where `isTierEnabled(tool.tier, config.safety)` is `false`.
+- `createItflowServer()` iterates `getToolsForModules(config.modules)` and skips any tool where `isTierEnabled(tool.tier, config.safety)` is `false`. A tool can also define `isAvailable(config)` to stay unregistered for another reason, as `itflow_read_file_content` does when reading is turned off.
 - MCP `ToolAnnotations` are derived automatically from `tier` via `annotationsForTier()`:
   - `read`: `{ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }`
   - `write`: `{ readOnlyHint: false, destructiveHint: false, idempotentHint: idempotent ?? false, openWorldHint: false }`
@@ -119,12 +123,25 @@ Whenever an ITFlow PHP endpoint conditionally sends external emails or SMS (or d
 | --- | --- | --- | --- |
 | `ticket_replies/create.php` | `itflow_add_ticket_internal_note` | `ticket_reply_type: 'Internal'` | `itflow_send_ticket_public_reply` (`'Public'`) |
 | `ticket_ccs/create.php` | `itflow_add_ticket_cc` | `ticket_cc_notify: 0` | `itflow_add_ticket_cc_and_notify` (`1`) |
+| `task_approvals/create.php` | `itflow_request_internal_task_approval` | `approval_scope: 'internal'` | `itflow_request_client_task_approval` (`'client'`) |
+| `kb_articles/create.php` | `itflow_create_kb_article` | `kb_article_visibility: 'agents'` | _(none; publish afterwards)_ |
+| `kb_articles/update.php` | `itflow_update_kb_article` | Reads first; refuses client-visible results | `itflow_publish_kb_article` (`kb_article_published: 1`) |
+| `kb_articles/unarchive.php` | `itflow_unarchive_kb_article` | Reads first; refuses client-visible results | `itflow_unarchive_published_kb_article` |
 | `recurring_invoices/create.php` | `itflow_create_recurring_invoice` | `invoice_now: 0` | `itflow_create_recurring_invoice_and_invoice_now` (`1`) |
 | `payments/create.php` | `itflow_create_payment` | `email_receipt: 0` | `itflow_create_payment_and_send_receipt` (`1`) |
 | `events/create.php` | `itflow_create_event` | `send_invites: 0` | `itflow_send_event_invites` (`events/send.php`) |
 | `events/update.php` | `itflow_update_event` | `send_invites: 0` | `itflow_send_event_invites` (`events/send.php`) |
 
 > Note: `payments/create.php` in ITFlow emails a payment receipt **by default** if `email_receipt` is omitted and SMTP is configured. Explicitly sending `email_receipt: 0` in Tier 1 prevents unintended customer emails.
+
+**Read-before-write guard.** Whether a Knowledge Base Article edit is external depends on the article, not on the request. An article is *client-visible* when it is published, not archived, and its visibility is `clients` or `public`. The Tier 1 update and unarchive tools therefore read the article first and send no write if the result would be client-visible, or if the read fails. Known gap: ITFlow has no conditional write, so if someone publishes the article between the two calls, a Tier 1 edit can still go live.
+
+### File Content (`src/modules/docs/file-content.ts`, `pdf-text.ts`)
+
+- `itflow_read_file_content` reads the File record first and checks `file_ext` (never the name, which can be changed) and `file_size` before downloading. The size limit is enforced again on the bytes received.
+- PDFs are converted with `unpdf`, imported on first use. PDF.js runs with `verbosity: 0`, because anything written to stdout would corrupt the MCP protocol.
+- `unpdf` 1.9 and later need the global `Iterator`, which is why Node 22 is the minimum version.
+- Neither file tool accepts or returns a local path. Otherwise an assistant could send any file the process can read to ITFlow.
 
 ---
 
@@ -178,6 +195,7 @@ When adding or updating ITFlow API coverage:
 2. **Respect domain boundaries and vocabulary**:
    - Follow canonical terminology from [GLOSSARY.md](../GLOSSARY.md) (use *Instance*, *Agent*, *API Key*, *Client*, *Contact*, *Asset*, *Software*, *Service*, *Archive*, *Delete*).
    - Never expose Credential Vault endpoints (`credentials/`).
+   - Never expose `task_approvals/approve.php`. ITFlow records the approval as the API Key Agent's own, so an assistant could request and approve in two calls.
 3. **Define flat Zod schemas** (`src/modules/<module>/<resource>.ts`):
    - Reuse helpers from `src/tooling.ts`: `paginationSchema`, `optionalClientIdSchema`, `writeClientIdSchema`, `optionalWriteClientIdSchema`, `isoDateSchema`, `requiredIsoDateSchema`, `toItflowFlag`.
    - Keep inner field names in ITFlow's exact `snake_case` (ADR-0003).

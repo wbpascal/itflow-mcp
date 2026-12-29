@@ -4,10 +4,11 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for sel
 
 Exposes ITFlow's CRM, Support, IT Documentation, Billing, Contracts, and Operations APIs as granular, flat-schema MCP tools with **Module profiles** to keep LLM context focused and a **three-tier write safety model** to prevent unintended customer emails or irreversible deletions.
 
-- **Node.js**: `>= 20.0.0`
+- **Node.js**: `>= 22.0.0`
 - **Transport**: `stdio`
 - **Authentication**: `X-API-Key` HTTP header only (never placed in URL query strings)
 - **Credential Vault**: Explicitly excluded — encrypted credentials/logins are never exposed
+- **Task Approvals**: Can be requested and deleted, but never given — approving is left to people
 
 ---
 
@@ -124,15 +125,15 @@ To keep active tool count bounded for LLM tool-calling reliability, `@wpascal/it
 
 | Module | Resources Covered | Read | Tier 1 Write | Tier 2 External | Tier 3 Delete | Total |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `clients` | Clients, Contacts, Contact Notes, Locations, Vendors, Vendor Contacts | 12 | 21 | 0 | 6 | 39 |
-| `support` | Tickets, Ticket Tasks, Recurring Tickets, Ticket Replies (Internal Notes / Public Replies), Ticket CCs, Projects | 11 | 24 | 3 | 4 | 42 |
-| `docs` | Assets, Asset Notes, Asset Interfaces, Software, Domains, Certificates, Networks, Network IPs, Racks & Rack Units, Services, Documents | 22 | 43 | 0 | 12 | 77 |
+| `clients` | Clients, Contacts, Contact Notes, Portal Invites, Locations, Vendors, Vendor Contacts | 13 | 22 | 1 | 6 | 42 |
+| `support` | Tickets, Ticket Tasks, Task Approvals, Recurring Tickets, Ticket Replies (Internal Notes / Public Replies), Ticket CCs, Projects | 11 | 25 | 4 | 5 | 45 |
+| `docs` | Assets, Asset Notes, Asset Interfaces, Software, Software Keys, Domains, Certificates, Networks, Network IPs, Racks & Rack Units, Services, Documents, Files (+ content), Folders, Knowledge Base Articles | 30 | 55 | 2 | 16 | 103 |
 | `billing` | Invoices & Items, Recurring Invoices & Items, Quotes & Items, Payments, Products, Taxes, Expenses, Recurring Expenses, Revenues, Transfers, Accounts | 28 | 40 | 5 | 13 | 86 |
 | `contracts` | Contracts (lifecycle, recurring links, signing, hour draws), Prepaid Hours Blocks | 2 | 11 | 1 | 2 | 16 |
 | `ops` | Calendars, Calendar Events, Trips, Tags, Categories, Roles, Agents & Agent Time | 15 | 6 | 2 | 3 | 26 |
-| **`all`** | All six Modules | **90** | **145** | **11** | **40** | **286** |
+| **`all`** | All six Modules | **99** | **159** | **15** | **45** | **318** |
 
-> **Excluded by design:** ITFlow's **Credential Vault** (`credentials/`) requires a separate decryption password and is intentionally not exposed.
+> **Excluded by design:** ITFlow's **Credential Vault** (`credentials/`) requires a separate decryption password and is intentionally not exposed. **Giving a Task Approval** (`task_approvals/approve.php`) is not exposed either: ITFlow would record it as the API Key's Agent approving, so an assistant could request an approval and then approve it itself.
 
 ---
 
@@ -144,17 +145,19 @@ Because an ITFlow API Key inherits the full permissions of its linked Agent, `@w
 | --- | --- | --- | --- | --- |
 | **Read** | Enabled | Always on | `readOnlyHint: true` | `list_*` and `get_*` tools |
 | **Tier 1 — Internal Write** | Enabled | Disabled by `--read-only` / `ITFLOW_READ_ONLY=true` | `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false` | Internal creates, updates, Archive/Unarchive, Ticket Resolve/Close/Reopen, Internal Notes, `mark_sent`, Contract lifecycle |
-| **Tier 2 — External Action** | **Disabled** | `--allow-external-actions` / `ITFLOW_ALLOW_EXTERNAL_ACTIONS=true` | `openWorldHint: true` | Customer-contacting emails, invitations, receipts, and signature requests |
+| **Tier 2 — External Action** | **Disabled** | `--allow-external-actions` / `ITFLOW_ALLOW_EXTERNAL_ACTIONS=true` | `openWorldHint: true` | Customer-contacting emails, invitations, receipts, and signature requests; making content readable by Clients or the public |
 | **Tier 3 — Destructive Delete** | **Disabled** | `--allow-destructive` / `ITFLOW_ALLOW_DESTRUCTIVE=true` | `destructiveHint: true` | Permanent `delete.php` removals |
 
 > `--read-only` takes precedence over both `--allow-external-actions` and `--allow-destructive`.
 
 ### Dual-Mode Endpoints Split for Safety
 
-ITFlow endpoints that can optionally send external emails are split so an LLM cannot trigger an External Action via a parameter slip:
+ITFlow endpoints that can optionally send external emails or publish content are split so an LLM cannot trigger an External Action via a parameter slip:
 
 - **Tickets**: `itflow_add_ticket_internal_note` (Tier 1, always `Internal`) vs `itflow_send_ticket_public_reply` (Tier 2, `Public`)
 - **Ticket CCs**: `itflow_add_ticket_cc` (Tier 1, `ticket_cc_notify=0`) vs `itflow_add_ticket_cc_and_notify` (Tier 2, `ticket_cc_notify=1`)
+- **Task Approvals**: `itflow_request_internal_task_approval` (Tier 1, asks Agents) vs `itflow_request_client_task_approval` (Tier 2, emails Contacts)
+- **Knowledge Base Articles**: `itflow_update_kb_article` / `itflow_unarchive_kb_article` (Tier 1, refused when Clients or the public could read the result) vs `itflow_publish_kb_article` / `itflow_unarchive_published_kb_article` (Tier 2)
 - **Recurring Tickets**: `itflow_create_recurring_ticket` (Tier 1, schedule only) vs `itflow_raise_recurring_ticket_now` (Tier 2, may email the Client)
 - **Invoices & Quotes**: `itflow_mark_invoice_sent` / `itflow_mark_quote_sent` (Tier 1, no email) vs `itflow_send_invoice` / `itflow_send_quote` (Tier 2, emails Contacts)
 - **Recurring Invoices**: `itflow_create_recurring_invoice` (Tier 1, `invoice_now=0`) vs `itflow_create_recurring_invoice_and_invoice_now` (Tier 2, `invoice_now=1`)
@@ -177,6 +180,7 @@ CLI flags override environment variables.
 | `ITFLOW_ALLOW_EXTERNAL_ACTIONS` | `--allow-external-actions` / `--no-allow-external-actions` | `false` | Enable Tier 2 External Action tools |
 | `ITFLOW_ALLOW_DESTRUCTIVE` | `--allow-destructive` / `--no-allow-destructive` | `false` | Enable Tier 3 permanent Delete tools |
 | `ITFLOW_TIMEOUT_MS` | `--timeout-ms <ms>` | `30000` | Per-request HTTP timeout in milliseconds |
+| `ITFLOW_FILE_READ_EXTENSIONS` | `--file-read-extensions <list>` | `txt,md,markdown,csv,json,pdf` | File types whose content can be read. Replaces the default; `none` turns reading off. See [Reading File Content](docs/user-guide.md#4-reading-file-content) |
 | — | `-h`, `--help` | — | Print CLI usage help |
 | — | `-v`, `--version` | — | Print package version |
 
@@ -196,7 +200,7 @@ All tools return structured JSON (`structuredContent` + formatted text) with a n
 ## Documentation
 
 - **[User Guide](docs/user-guide.md)** — Least-privilege ITFlow Role setup, MCP client profiles, example prompts, and troubleshooting
-- **[Tools Reference](docs/tools-reference.md)** — Complete catalog of all 224 MCP tools by Module, safety tier, and ITFlow endpoint
+- **[Tools Reference](docs/tools-reference.md)** — Complete catalog of all 318 MCP tools by Module, safety tier, and ITFlow endpoint
 - **[Technical Architecture & Contributor Guide](docs/architecture.md)** — System architecture, envelope normalization, programmatic SDK usage, and adding new tools
 - **[Domain Glossary](GLOSSARY.md)** & **[Architecture Decision Records](docs/adr/)** — Canonical vocabulary and design decisions
 

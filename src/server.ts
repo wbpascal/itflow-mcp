@@ -11,7 +11,7 @@ import {
 import { getToolsForModules } from './modules/index.js';
 
 export const SERVER_NAME = '@wpascal/itflow-mcp';
-export const SERVER_VERSION = '0.1.0';
+export const SERVER_VERSION = '0.2.0';
 
 export interface CreateServerOptions {
   config: ItflowConfig;
@@ -45,7 +45,7 @@ export function createItflowServer(options: CreateServerOptions): CreatedServer 
   const registeredTools: ToolDefinition[] = [];
 
   for (const tool of candidateTools) {
-    if (!isTierEnabled(tool.tier, config.safety)) {
+    if (!isTierEnabled(tool.tier, config.safety) || tool.isAvailable?.(config) === false) {
       continue;
     }
 
@@ -64,6 +64,7 @@ export function createItflowServer(options: CreateServerOptions): CreatedServer 
           const result = await tool.handler(args, {
             client,
             safety: config.safety,
+            fileReadExtensions: config.fileReadExtensions,
           });
           return formatToolSuccess(result);
         } catch (error) {

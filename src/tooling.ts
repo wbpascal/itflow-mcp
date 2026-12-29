@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
-import type { ModuleName, SafetyPolicy } from './config.js';
+import type { ItflowConfig, ModuleName, SafetyPolicy } from './config.js';
 import { ItflowApiError, type ItflowClient } from './client.js';
 
 export type SafetyTier = 'read' | 'write' | 'external' | 'destructive';
@@ -8,6 +8,8 @@ export type SafetyTier = 'read' | 'write' | 'external' | 'destructive';
 export interface ToolContext {
   client: ItflowClient;
   safety: SafetyPolicy;
+  /** File extensions whose content may be read; empty when reading is turned off. */
+  fileReadExtensions: readonly string[];
 }
 
 export interface ToolDefinition<TShape extends z.ZodRawShape = z.ZodRawShape> {
@@ -17,6 +19,8 @@ export interface ToolDefinition<TShape extends z.ZodRawShape = z.ZodRawShape> {
   module: ModuleName;
   tier: SafetyTier;
   idempotent?: boolean;
+  /** Leave the tool unregistered when this returns false, on top of the tier check. */
+  isAvailable?: (config: ItflowConfig) => boolean;
   inputSchema: TShape;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   handler: (args: any, ctx: ToolContext) => Promise<Record<string, unknown>>;
@@ -29,6 +33,7 @@ export interface TypedToolDefinition<TShape extends z.ZodRawShape> {
   module: ModuleName;
   tier: SafetyTier;
   idempotent?: boolean;
+  isAvailable?: (config: ItflowConfig) => boolean;
   inputSchema: TShape;
   handler: (
     args: z.infer<z.ZodObject<TShape>>,

@@ -14,6 +14,7 @@ function makeCtx(client: ItflowClient) {
   return {
     client,
     safety: { readOnly: false, allowExternalActions: false, allowDestructive: true },
+    fileReadExtensions: [],
   };
 }
 
@@ -50,11 +51,15 @@ describe('docs module tools', () => {
         expect(tool.tier).toBe('read');
       } else if (tool.name.startsWith('itflow_delete_')) {
         expect(tool.tier).toBe('destructive');
+      } else if (tool.name === 'itflow_read_file_content') {
+        expect(tool.tier).toBe('read');
+      } else if (/^itflow_(publish|unarchive_published)_kb_article$/.test(tool.name)) {
+        expect(tool.tier).toBe('external');
       } else {
         expect(tool.tier).toBe('write');
       }
     }
-    expect(docsModuleTools.length).toBe(77);
+    expect(docsModuleTools.length).toBe(103);
   });
 
   it('routes asset reads, creates (with specs/contacts), updates, and lifecycle endpoints', async () => {

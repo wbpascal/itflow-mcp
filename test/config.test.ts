@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLI_HELP_TEXT,
   ConfigError,
+  DEFAULT_FILE_READ_EXTENSIONS,
   DEFAULT_MODULES,
   DEFAULT_TIMEOUT_MS,
   MODULE_NAMES,
   normalizeBaseUrl,
   parseConfig,
+  parseFileReadExtensions,
   parseModules,
 } from '../src/config.js';
 
@@ -49,6 +52,29 @@ describe('parseModules', () => {
   });
 });
 
+describe('parseFileReadExtensions', () => {
+  it('uses the default when unset or empty', () => {
+    expect(parseFileReadExtensions(undefined)).toEqual([...DEFAULT_FILE_READ_EXTENSIONS]);
+    expect(parseFileReadExtensions('  ')).toEqual([...DEFAULT_FILE_READ_EXTENSIONS]);
+    expect(CLI_HELP_TEXT).toContain(`default: ${DEFAULT_FILE_READ_EXTENSIONS.join(',')}`);
+  });
+
+  it('replaces the default, ignoring case, spaces, a leading dot, and duplicates', () => {
+    expect(parseFileReadExtensions(' .CFG, ps1 ,cfg,bat')).toEqual(['cfg', 'ps1', 'bat']);
+  });
+
+  it('turns reading off with none on its own only', () => {
+    expect(parseFileReadExtensions('None')).toEqual([]);
+    expect(() => parseFileReadExtensions('none,txt')).toThrow(/cannot be combined/);
+  });
+
+  it('rejects malformed values', () => {
+    for (const raw of ['txt,,md', ',', '*', 'tar.gz', '..txt', 'txt md', './txt']) {
+      expect(() => parseFileReadExtensions(raw), raw).toThrow(ConfigError);
+    }
+  });
+});
+
 describe('parseConfig', () => {
   const baseEnv = {
     ITFLOW_URL: 'https://itflow.hyperneon.io',
@@ -70,6 +96,7 @@ describe('parseConfig', () => {
         allowDestructive: false,
       },
       timeoutMs: DEFAULT_TIMEOUT_MS,
+      fileReadExtensions: ['txt', 'md', 'markdown', 'csv', 'json', 'pdf'],
     });
   });
 
@@ -81,6 +108,7 @@ describe('parseConfig', () => {
         ITFLOW_READ_ONLY: 'true',
         ITFLOW_ALLOW_DESTRUCTIVE: 'false',
         ITFLOW_ALLOW_EXTERNAL_ACTIONS: 'false',
+        ITFLOW_FILE_READ_EXTENSIONS: 'cfg',
       },
       [
         '--url=https://staging.hyperneon.io/itflow/',
@@ -90,6 +118,8 @@ describe('parseConfig', () => {
         '--allow-destructive',
         '--allow-external-actions',
         '--timeout-ms=15000',
+        '--file-read-extensions',
+        'pdf',
       ],
     );
 
@@ -106,6 +136,7 @@ describe('parseConfig', () => {
         allowDestructive: true,
       },
       timeoutMs: 15_000,
+      fileReadExtensions: ['pdf'],
     });
   });
 

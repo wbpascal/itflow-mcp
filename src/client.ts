@@ -37,7 +37,7 @@ export interface MutationResult {
   [key: string]: unknown;
 }
 
-export type ItflowErrorCode = 'http' | 'api' | 'not_found' | 'network' | 'parse';
+export type ItflowErrorCode = 'http' | 'api' | 'not_found' | 'network' | 'parse' | 'too_large';
 
 export class ItflowApiError extends Error {
   readonly code: ItflowErrorCode;
@@ -69,6 +69,9 @@ export interface ItflowClientOptions {
   fetchImpl?: typeof fetch;
   userAgent?: string;
 }
+
+/** Enough for any JSON error ITFlow answers a download with. */
+const MAX_DOWNLOAD_ERROR_BYTES = 64 * 1024;
 
 const EMPTY_READ_MESSAGE_RE = /^No resource\b/i;
 
@@ -103,6 +106,55 @@ function extractExtraFields(raw: ItflowRawEnvelope): Record<string, unknown> {
   return extra;
 }
 
+function toNetworkError(endpointPath: string, error: unknown): ItflowApiError {
+  const detail = error instanceof Error ? error.message : String(error);
+  return new ItflowApiError({
+    code: 'network',
+    endpoint: endpointPath,
+    message: `Network error calling ITFlow endpoint ${endpointPath}: ${detail}`,
+    cause: error,
+  });
+}
+
+async function readLimited(
+  response: Response,
+  endpointPath: string,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  if (!response.body) {
+    return new Uint8Array();
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      size += value.byteLength;
+      if (size > maxBytes) {
+        break;
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    throw toNetworkError(endpointPath, error);
+  }
+
+  if (size > maxBytes) {
+    await reader.cancel().catch(() => undefined);
+    throw new ItflowApiError({
+      code: 'too_large',
+      endpoint: endpointPath,
+      status: response.status,
+      message: `ITFlow sent more than the limit of ${maxBytes} bytes on ${endpointPath}.`,
+    });
+  }
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
 export class ItflowClient {
   private readonly apiBaseUrl: string;
   private readonly apiKey: string;
@@ -116,7 +168,7 @@ export class ItflowClient {
     this.apiKey = options.apiKey;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
-    this.userAgent = options.userAgent ?? 'itflow-mcp/0.1.0';
+    this.userAgent = options.userAgent ?? 'itflow-mcp/0.2.0';
   }
 
   buildEndpointUrl(endpointPath: string, query?: QueryParams): string {
@@ -135,15 +187,15 @@ export class ItflowClient {
     return url.toString();
   }
 
-  private async request(
+  private async send(
     method: 'GET' | 'POST',
     endpointPath: string,
-    options: { query?: QueryParams; body?: JsonBody } = {},
-  ): Promise<{ status: number; envelope: ItflowRawEnvelope }> {
+    options: { query?: QueryParams; body?: JsonBody; accept?: string } = {},
+  ): Promise<Response> {
     const url = this.buildEndpointUrl(endpointPath, options.query);
     const headers: Record<string, string> = {
       'X-API-Key': this.apiKey,
-      Accept: 'application/json',
+      Accept: options.accept ?? 'application/json',
       'User-Agent': this.userAgent,
     };
 
@@ -158,20 +210,29 @@ export class ItflowClient {
       init.body = JSON.stringify(stripUndefined(options.body ?? {}));
     }
 
-    let response: Response;
     try {
-      response = await this.fetchImpl(url, init);
+      return await this.fetchImpl(url, init);
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      throw new ItflowApiError({
-        code: 'network',
-        endpoint: endpointPath,
-        message: `Network error calling ITFlow endpoint ${endpointPath}: ${detail}`,
-        cause: error,
-      });
+      throw toNetworkError(endpointPath, error);
     }
+  }
 
-    const rawText = await response.text();
+  private async request(
+    method: 'GET' | 'POST',
+    endpointPath: string,
+    options: { query?: QueryParams; body?: JsonBody } = {},
+  ): Promise<{ status: number; envelope: ItflowRawEnvelope }> {
+    const response = await this.send(method, endpointPath, options);
+    const envelope = this.parseEnvelope(response, endpointPath, await response.text());
+    return { status: response.status, envelope };
+  }
+
+  /** Parses a JSON response body, throwing for invalid JSON and for HTTP error statuses. */
+  private parseEnvelope(
+    response: Response,
+    endpointPath: string,
+    rawText: string,
+  ): ItflowRawEnvelope {
     let parsed: unknown;
     if (rawText.trim() !== '') {
       try {
@@ -225,7 +286,37 @@ export class ItflowClient {
       });
     }
 
-    return { status: response.status, envelope };
+    return envelope;
+  }
+
+  /**
+   * Fetches a raw file, reading at most maxBytes of it into memory. ITFlow serves files
+   * as application/octet-stream; anything else is a failure, not the file.
+   */
+  async download(endpointPath: string, query: QueryParams, maxBytes: number): Promise<Uint8Array> {
+    const response = await this.send('GET', endpointPath, {
+      query,
+      accept: 'application/octet-stream, application/json',
+    });
+    const contentType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+    const isFile = response.ok && contentType === 'application/octet-stream';
+    const bytes = await readLimited(
+      response,
+      endpointPath,
+      isFile ? maxBytes : MAX_DOWNLOAD_ERROR_BYTES,
+    );
+    if (isFile) {
+      return bytes;
+    }
+
+    const envelope = this.parseEnvelope(response, endpointPath, new TextDecoder().decode(bytes));
+    const msg = typeof envelope.message === 'string' ? envelope.message.trim() : '';
+    throw new ItflowApiError({
+      code: 'api',
+      endpoint: endpointPath,
+      itflowMessage: msg || undefined,
+      message: msg || `ITFlow returned no file on ${endpointPath}.`,
+    });
   }
 
   async list<T extends ItflowRecord = ItflowRecord>(

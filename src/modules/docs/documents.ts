@@ -24,7 +24,7 @@ const documentSharedFields = {
     .int()
     .min(0)
     .optional()
-    .describe('Folder ID belonging to the Client (0 for root).'),
+    .describe('Folder ID belonging to the Client, from itflow_list_folders (0 for the top level).'),
 };
 
 export const documentTools: ToolDefinition[] = [

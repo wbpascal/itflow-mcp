@@ -29,6 +29,7 @@ function setup() {
   const ctx = {
     client,
     safety: { readOnly: false, allowExternalActions: false, allowDestructive: true },
+    fileReadExtensions: [],
   };
   return { ctx, requests, last: () => requests[requests.length - 1]! };
 }
@@ -45,7 +46,7 @@ function tiersOf(pattern: RegExp) {
 
 describe('clients module tools', () => {
   it('exposes the expected number of uniquely named tools', () => {
-    expect(clientsModuleTools.length).toBe(39);
+    expect(clientsModuleTools.length).toBe(42);
     expect(new Set(clientsModuleTools.map((t) => t.name)).size).toBe(clientsModuleTools.length);
   });
 
@@ -67,7 +68,7 @@ describe('clients module tools', () => {
         client_rate: 150,
         client_net_terms: 30,
       },
-      { client, safety: { readOnly: false, allowExternalActions: false, allowDestructive: false } },
+      { client, safety: { readOnly: false, allowExternalActions: false, allowDestructive: false }, fileReadExtensions: [] },
     );
 
     expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/clients/create.php');
@@ -100,7 +101,7 @@ describe('clients module tools', () => {
         contact_technical: true,
         contact_location_ids: [1, 2],
       },
-      { client, safety: { readOnly: false, allowExternalActions: false, allowDestructive: false } },
+      { client, safety: { readOnly: false, allowExternalActions: false, allowDestructive: false }, fileReadExtensions: [] },
     );
 
     expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/contacts/create.php');
@@ -129,6 +130,7 @@ describe('clients module tools', () => {
     const ctx = {
       client,
       safety: { readOnly: false, allowExternalActions: false, allowDestructive: true },
+      fileReadExtensions: [],
     };
 
     await findTool('itflow_create_vendor').handler({ vendor_name: 'Cloudflare' }, ctx);
