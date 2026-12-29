@@ -1,4 +1,5 @@
 import type { ToolDefinition } from '../../tooling.js';
+import { assetNoteTools } from './asset-notes.js';
 import { assetTools } from './assets.js';
 import { certificateTools } from './certificates.js';
 import { documentTools } from './documents.js';
@@ -9,6 +10,7 @@ import { softwareTools } from './software.js';
 
 export const docsModuleTools: readonly ToolDefinition[] = [
   ...assetTools,
+  ...assetNoteTools,
   ...softwareTools,
   ...domainTools,
   ...certificateTools,

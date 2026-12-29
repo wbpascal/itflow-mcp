@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ItflowClient } from '../../src/client.js';
 import { docsModuleTools } from '../../src/modules/docs/index.js';
 import { createMockFetch } from '../helpers/mock-fetch.js';
@@ -15,6 +16,26 @@ function makeCtx(client: ItflowClient) {
     safety: { readOnly: false, allowExternalActions: false, allowDestructive: true },
   };
 }
+
+type Responder = Parameters<typeof createMockFetch>[0];
+
+function setup(responder: Responder = () => ({ body: { success: 'True', count: 1 } })) {
+  const { fetchImpl, requests } = createMockFetch(responder);
+  const client = new ItflowClient({ baseUrl: 'https://itflow.example.com', apiKey: 'k', fetchImpl });
+  const ctx = makeCtx(client);
+  return {
+    requests,
+    call: (name: string, args: Record<string, unknown>) => findTool(name).handler(args, ctx),
+  };
+}
+
+function accepts(name: string, args: Record<string, unknown>) {
+  return z.object(findTool(name).inputSchema).safeParse(args).success;
+}
+
+const created = (extra: Record<string, unknown> = {}) => ({
+  body: { ...extra, success: 'True', count: '1', data: [{ insert_id: 7 }] },
+});
 
 describe('docs module tools', () => {
   it('excludes Credential Vault tools and enforces unique names, module tag, and tier invariants', () => {
@@ -33,7 +54,7 @@ describe('docs module tools', () => {
         expect(tool.tier).toBe('write');
       }
     }
-    expect(docsModuleTools.length).toBe(51);
+    expect(docsModuleTools.length).toBe(57);
   });
 
   it('routes asset reads, creates (with specs/contacts), updates, and lifecycle endpoints', async () => {
@@ -353,5 +374,58 @@ describe('docs module tools', () => {
       document_id: 99,
       document_content: '<p>Updated HTML</p>',
     });
+  });
+});
+
+describe('asset note tools', () => {
+  it('lists by asset_id with paging and gets by asset_note_id', async () => {
+    const { requests, call } = setup(() => ({
+      body: { success: 'True', count: 1, data: [{ asset_note_id: '3', asset_note: 'Swapped PSU' }] },
+    }));
+
+    await call('itflow_list_asset_notes', { asset_id: 42, client_id: 5, limit: 1, offset: 2 });
+    expect(requests[0]!.method).toBe('GET');
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/asset_notes/read.php');
+    expect(Object.fromEntries(requests[0]!.parsedUrl.searchParams)).toEqual({
+      asset_id: '42',
+      client_id: '5',
+      limit: '1',
+      offset: '2',
+    });
+
+    const got = await call('itflow_get_asset_note', { asset_note_id: 3 });
+    expect(Object.fromEntries(requests[1]!.parsedUrl.searchParams)).toEqual({ asset_note_id: '3' });
+    expect(got).toEqual({ item: { asset_note_id: '3', asset_note: 'Swapped PSU' } });
+  });
+
+  it('creates a note and routes its lifecycle endpoints', async () => {
+    const { requests, call } = setup((req) =>
+      req.parsedUrl.pathname.endsWith('create.php')
+        ? created()
+        : { body: { success: 'True', count: 1 } },
+    );
+
+    const note = { asset_id: 42, asset_note_type: 'Repair', asset_note: 'Swapped PSU' };
+    expect(await call('itflow_create_asset_note', { client_id: 5, ...note })).toEqual({
+      insert_id: 7,
+    });
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/asset_notes/create.php');
+    expect(requests[0]!.body).toEqual({ client_id: 5, ...note });
+
+    for (const op of ['archive', 'unarchive', 'delete']) {
+      await call(`itflow_${op}_asset_note`, { client_id: 5, asset_note_id: 7 });
+      const last = requests.at(-1)!;
+      expect(last.method).toBe('POST');
+      expect(last.parsedUrl.pathname).toBe(`/api/v1/asset_notes/${op}.php`);
+      expect(last.body).toEqual({ client_id: 5, asset_note_id: 7 });
+    }
+  });
+
+  it('requires a parent Asset to list, and a type and text to create', () => {
+    expect(accepts('itflow_list_asset_notes', { client_id: 5 })).toBe(false);
+    const note = { asset_id: 42, asset_note_type: 'Repair', asset_note: 'x' };
+    expect(accepts('itflow_create_asset_note', note)).toBe(true);
+    expect(accepts('itflow_create_asset_note', { ...note, asset_note: '  ' })).toBe(false);
+    expect(accepts('itflow_create_asset_note', { ...note, asset_note_type: undefined })).toBe(false);
   });
 });
