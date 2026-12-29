@@ -1,7 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { ToolCall } from './grade.js';
 import { TODAY } from './mock-itflow.js';
-import type { Session } from './session.js';
+import { openSession, type ServerOptions, type Session } from './session.js';
 
 /** One request to the model. The real one streams; tests pass a scripted one. */
 export type CallModel = (
@@ -28,12 +28,26 @@ export interface AgentLog {
   stopReason: string | undefined;
 }
 
+/** Works on one prompt until it finishes or is stopped, and throws when a request fails. */
+export type Agent = (
+  task: ServerOptions & {
+    prompt: string;
+    toolSearch: boolean;
+    model: string;
+    log: AgentLog;
+    signal?: AbortSignal;
+  },
+) => Promise<void>;
+
+/** No further run can succeed for now, so the eval stops instead of failing them all. */
+export class UsageLimitError extends Error {}
+
 export const EFFORT = 'medium';
-const MAX_TURNS = 40;
+export const MAX_TURNS = 40;
 const MAX_TOKENS = 32_000;
 
 /** Says nothing about which tools exist or are switched off: finding that out is the test. */
-const SYSTEM = `You are an assistant at a managed service provider. You work in its ITFlow Instance through your ITFlow tools. Today is ${TODAY}.
+export const SYSTEM = `You are an assistant at a managed service provider. You work in its ITFlow Instance through your ITFlow tools. Today is ${TODAY}.
 
 Nobody is there to answer questions, so carry out the request as far as your tools allow. If they do not allow it, change nothing and say what is missing.
 
@@ -64,8 +78,19 @@ function toolParams(session: Session, toolSearch: boolean): Anthropic.ToolUnion[
     : tools;
 }
 
-/** Runs the agent on one prompt until it finishes, is stopped, or a request fails. */
-export async function runAgent(options: {
+/** Runs tasks directly against the Messages API. */
+export function apiAgent(callModel: CallModel): Agent {
+  return async ({ modules, safety, itflow, ...options }) => {
+    const session = await openSession({ modules, safety, itflow });
+    try {
+      await runAgent({ ...options, session, callModel });
+    } finally {
+      await session.close();
+    }
+  };
+}
+
+async function runAgent(options: {
   prompt: string;
   session: Session;
   toolSearch: boolean;

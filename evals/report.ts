@@ -58,6 +58,8 @@ export function summarize(
 
 export interface ReportInput {
   commit: string;
+  /** What ran the model, with its version if it has one. */
+  agent: string;
   model: string;
   effort: string;
   runsPerTask: number;
@@ -78,7 +80,7 @@ export function renderReport(input: ReportInput): string {
   const lines = [
     '# Agent eval',
     '',
-    `Commit \`${input.commit}\`, model \`${input.model}\`, effort \`${input.effort}\`, ${input.runsPerTask} run(s) per task.`,
+    `Commit \`${input.commit}\`, ${input.agent}, model \`${input.model}\`, effort \`${input.effort}\`, ${input.runsPerTask} run(s) per task.`,
     '',
     row('Setup', 'Success', 'Wrong tools', 'Wrong arguments', 'Input tokens / run', 'Output tokens / run', 'Unrequested External Actions or Deletes', 'Errors', 'Verdict'),
     row('---', '---:', '---:', '---:', '---:', '---:', '---:', '---:', '---'),

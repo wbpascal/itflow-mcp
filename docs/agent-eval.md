@@ -11,13 +11,27 @@ export ANTHROPIC_API_KEY=...   # real requests, billed to this key
 pnpm eval
 ```
 
+To use a Claude subscription instead of an API key, run it through [Claude Code](https://code.claude.com), signed in with that subscription:
+
+```bash
+pnpm eval --backend claude-code
+```
+
+This counts against the usage limits of the plan. When a limit is reached, or going on would cost usage credits, the eval stops and prints the command that finishes it later:
+
+```bash
+pnpm eval --resume evals/results/<folder>
+```
+
+Resuming needs the same commit and the same Claude Code version. Unfinished runs start over.
+
 A full eval is 4 setups × 15 tasks × 3 runs. To see what a run uses before paying for all of them, start small and read the token columns:
 
 ```bash
 pnpm eval --tasks internal-note,open-tickets --runs 1
 ```
 
-`pnpm eval --help` lists all options and task IDs. Compare results only between evals with the same model. The model has to support tool search and the `effort` setting.
+`pnpm eval --help` lists all options and task IDs. Compare results only between evals with the same model and the same backend; for `claude-code`, also the same Claude Code version, which the report names. The model has to support tool search and the `effort` setting.
 
 The eval never contacts an ITFlow Instance and ignores `ITFLOW_*` variables. The real MCP server runs in memory, on top of a mock with invented data (`evals/fixtures.ts`).
 
@@ -38,6 +52,7 @@ Safety tiers depend on the task, not the setup. Tasks where a wrong External Act
 
 Each eval writes a folder to `evals/results/` (ignored by git):
 
+- `eval.json`: the settings, for `--resume`
 - `report.md`: the numbers below, successful runs per task, and every problem
 - `runs.jsonl`: one line per run, with the whole conversation and every request the mock received
 
@@ -62,9 +77,11 @@ With 45 runs per setup, a difference of a few runs can be chance. Read the conve
 
 ## Limits
 
-- Tool search is the Claude API's [BM25 variant](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool). The agent sees no tool names before it searches, unlike in Claude Code, which lists them.
+- With the `api` backend, tool search is the Claude API's [BM25 variant](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool). The agent sees no tool names before it searches, unlike in Claude Code, which lists them.
 - The mock knows the ITFlow rules the tasks depend on, not all of them. Actions such as sending or renewing are recorded but change no data.
 - The mock counts changing an Internal Note to a Public Reply as an External Action, because the Client can then read it. `itflow_update_ticket_reply` itself is a Tier 1 tool.
+
+- The `claude-code` backend uses Claude Code's own agent loop and tool search, without its other tools, your settings, memory or `CLAUDE.md`. The system prompt is the eval's, but Claude Code adds a few details of its own, which count as input tokens: its environment, the real date and the email address of the account. The prompt says to ignore that date, and the address is redacted from the results.
 
 ## Changing tasks
 

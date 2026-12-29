@@ -1,8 +1,7 @@
-import { emptyLog, runAgent, type AgentLog, type CallModel } from './agent.js';
+import { emptyLog, UsageLimitError, type Agent, type AgentLog } from './agent.js';
 import { createFixtures } from './fixtures.js';
 import { gradeRun, type Grade } from './grade.js';
 import { createMockItflow, type ItflowRequest } from './mock-itflow.js';
-import { openSession } from './session.js';
 import type { Setup } from './setups.js';
 import type { EvalTask } from './tasks.js';
 
@@ -12,6 +11,8 @@ export interface RunRecord extends Grade, Omit<AgentLog, 'text'> {
   run: number;
   /** Set when a request failed or timed out. Such a run says nothing about the tools. */
   error?: string;
+  /** Set when the error was a usage limit, which every further run would hit as well. */
+  usageLimit?: boolean;
   answer: string;
   /** Everything the mock ITFlow received. */
   requests: ItflowRequest[];
@@ -25,27 +26,27 @@ export async function runTask(options: {
   task: EvalTask;
   run: number;
   model: string;
-  callModel: CallModel;
+  agent: Agent;
 }): Promise<RunRecord> {
   const { setup, task } = options;
   const itflow = createMockItflow(createFixtures());
-  const session = await openSession({ modules: setup.modules, safety: task.safety, itflow });
   const log = emptyLog();
   let error: string | undefined;
+  let usageLimit = false;
   try {
-    await runAgent({
+    await options.agent({
       prompt: task.prompt,
-      session,
+      modules: setup.modules,
+      safety: task.safety,
+      itflow,
       toolSearch: setup.toolSearch,
       model: options.model,
-      callModel: options.callModel,
       log,
       signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
     });
   } catch (cause) {
     error = cause instanceof Error ? cause.message : String(cause);
-  } finally {
-    await session.close();
+    usageLimit = cause instanceof UsageLimitError;
   }
 
   const { text, ...rest } = log;
@@ -60,6 +61,7 @@ export async function runTask(options: {
     ...grade,
     success: !error && grade.failures.length === 0,
     ...(error ? { error } : {}),
+    ...(usageLimit ? { usageLimit } : {}),
     answer: text,
     ...rest,
     requests: itflow.requests,
