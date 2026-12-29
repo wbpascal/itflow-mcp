@@ -42,6 +42,10 @@ _Avoid_: Customer, company, organization, account
 An individual person associated with a Client.
 _Avoid_: User, person, end-user
 
+**Portal Invite**:
+An emailed, expiring invitation for a Contact to set up sign-in to ITFlow's client portal; it grants no access until accepted.
+_Avoid_: Sign-up, registration, calendar invite
+
 **Asset**:
 A physical or virtual hardware device tracked for a Client.
 _Avoid_: Device, machine, host, hardware
