@@ -114,7 +114,7 @@ const rackUnitSharedFields = {
     .min(0)
     .optional()
     .describe(
-      "unit_id of the holder in the same Rack this item goes in (0 for directly in the Rack). The item takes the holder's units, face and depth, so unit_start_number, unit_height, unit_face and unit_full_depth are ignored.",
+      "unit_id of the holder in the same Rack this item goes in (0 for directly in the Rack, which needs a free unit_start_number when taking an item out of a holder). In a holder, the item takes the holder's units, face and depth, so unit_start_number, unit_height, unit_face and unit_full_depth are ignored.",
     ),
   unit_position: z
     .number()
@@ -325,7 +325,7 @@ export const rackTools: ToolDefinition[] = [
     name: 'itflow_update_rack_unit',
     title: 'Update Rack Unit',
     description:
-      'Move or change an item within its ITFlow Rack. Omitted fields keep their current values, and the same placement rules as itflow_create_rack_unit apply. Moving a holder moves the items in it too; it cannot stop being a holder (unit_slots 0) while it holds any. To take an item out of its holder, send unit_parent_id 0. An item cannot be moved to another Rack. Find unit_id with itflow_get_rack; there is no separate read tool for rack units.',
+      'Move or change an item within its ITFlow Rack. Omitted fields keep their current values, and the same placement rules as itflow_create_rack_unit apply. Moving a holder moves the items in it too; it cannot stop being a holder (unit_slots 0) while it holds any. To take an item out of its holder, send unit_parent_id 0 together with a free place in the Rack (unit_start_number): the item still has the units, face and depth of its holder, so unit_parent_id 0 alone is refused as a conflict with that holder. Also send unit_height, unit_face and unit_full_depth where they should differ from the holder. An item cannot be moved to another Rack. Find unit_id with itflow_get_rack; there is no separate read tool for rack units.',
     module: 'docs',
     tier: 'write',
     idempotent: true,
