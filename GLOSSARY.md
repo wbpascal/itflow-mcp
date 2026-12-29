@@ -58,6 +58,10 @@ _Avoid_: License key, serial, credential
 A logical business service documented in ITFlow that links Assets, Contacts, Vendors, and Documents.
 _Avoid_: App, system, component
 
+**Task Approval**:
+A request for a Contact or another Agent to approve a Ticket task before it can be completed; it is pending, approved, or declined. `itflow-mcp` can request and delete Task Approvals but never give them.
+_Avoid_: Sign-off, authorization, confirmation
+
 **Archive**:
 A reversible soft-disable of an ITFlow record, restorable via unarchive.
 _Avoid_: Soft delete, hide, disable
