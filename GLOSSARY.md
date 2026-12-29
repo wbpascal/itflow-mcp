@@ -21,7 +21,7 @@ A logical group of related ITFlow resources (`clients`, `support`, `docs`, `bill
 _Avoid_: Plugin, pack, namespace
 
 **External Action**:
-An ITFlow write operation that sends communications or triggers effects outside the Instance, such as emailing an invoice or sending a Public Reply to a Contact.
+An ITFlow write operation that sends communications or triggers effects outside the Instance, such as emailing an invoice, sending a Public Reply to a Contact, or making content readable by Clients or the public.
 _Avoid_: Side effect, notification, broadcast
 
 **Internal Note**:
@@ -57,6 +57,10 @@ _Avoid_: License key, serial, credential
 **Service**:
 A logical business service documented in ITFlow that links Assets, Contacts, Vendors, and Documents.
 _Avoid_: App, system, component
+
+**Knowledge Base Article**:
+An article written once for use across Clients, readable by Agents only, by chosen Clients, or by anyone. Unlike a Document, it does not belong to a Client.
+_Avoid_: KB doc, help page, document
 
 **Task Approval**:
 A request for a Contact or another Agent to approve a Ticket task before it can be completed; it is pending, approved, or declined. `itflow-mcp` can request and delete Task Approvals but never give them.
