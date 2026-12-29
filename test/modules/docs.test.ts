@@ -54,7 +54,7 @@ describe('docs module tools', () => {
         expect(tool.tier).toBe('write');
       }
     }
-    expect(docsModuleTools.length).toBe(67);
+    expect(docsModuleTools.length).toBe(77);
   });
 
   it('routes asset reads, creates (with specs/contacts), updates, and lifecycle endpoints', async () => {
@@ -556,5 +556,120 @@ describe('asset interface tools', () => {
     await call('itflow_delete_asset_interface', { client_id: 5, interface_id: 7 });
     expect(requests[2]!.parsedUrl.pathname).toBe('/api/v1/asset_interfaces/delete.php');
     expect(requests[2]!.body).toEqual({ client_id: 5, interface_id: 7 });
+  });
+});
+
+describe('rack tools', () => {
+  it('lists racks without a parent ID and gets one with its units', async () => {
+    const rack = { rack_id: '2', rack_name: 'R1', units: [{ unit_id: 11, unit_start_number: 1 }] };
+    const { requests, call } = setup(() => ({ body: { success: 'True', count: 1, data: [rack] } }));
+
+    await call('itflow_list_racks', {});
+    expect(requests[0]!.method).toBe('GET');
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/racks/read.php');
+    // read.php checks isset($_GET['rack_id']), so a list must not send it at all
+    expect(Object.fromEntries(requests[0]!.parsedUrl.searchParams)).toEqual({
+      limit: '50',
+      offset: '0',
+    });
+
+    expect(await call('itflow_get_rack', { rack_id: 2, client_id: 5 })).toEqual({ item: rack });
+    expect(Object.fromEntries(requests[1]!.parsedUrl.searchParams)).toEqual({
+      rack_id: '2',
+      client_id: '5',
+    });
+  });
+
+  it('creates and updates racks and routes their lifecycle endpoints', async () => {
+    const { requests, call } = setup((req) =>
+      req.parsedUrl.pathname.endsWith('create.php')
+        ? created()
+        : { body: { success: 'True', count: 1 } },
+    );
+    const rack = { client_id: 5, rack_name: 'R1', rack_type: 'Other', rack_units: 42 };
+
+    await call('itflow_create_rack', { ...rack, rack_units_descending: true });
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/racks/create.php');
+    expect(requests[0]!.body).toEqual({ ...rack, rack_units_descending: 1 });
+
+    await call('itflow_update_rack', {
+      rack_id: 2,
+      rack_units_descending: false,
+      rack_power_capacity: 0,
+      rack_location_id: 0,
+      rack_notes: '',
+    });
+    expect(requests[1]!.parsedUrl.pathname).toBe('/api/v1/racks/update.php');
+    expect(requests[1]!.body).toEqual({
+      rack_id: 2,
+      rack_units_descending: 0,
+      rack_power_capacity: 0,
+      rack_location_id: 0,
+      rack_notes: '',
+    });
+
+    for (const op of ['archive', 'unarchive', 'delete']) {
+      await call(`itflow_${op}_rack`, { client_id: 5, rack_id: 2 });
+      expect(requests.at(-1)!.parsedUrl.pathname).toBe(`/api/v1/racks/${op}.php`);
+      expect(requests.at(-1)!.body).toEqual({ client_id: 5, rack_id: 2 });
+    }
+
+    expect(accepts('itflow_create_rack', rack)).toBe(true);
+    expect(accepts('itflow_create_rack', { ...rack, rack_units: 71 })).toBe(false);
+    expect(accepts('itflow_create_rack', { ...rack, client_id: undefined })).toBe(false);
+    expect(accepts('itflow_create_rack', { ...rack, rack_type: undefined })).toBe(false);
+    expect(accepts('itflow_update_rack', { rack_id: 2, rack_type: '' })).toBe(false);
+  });
+
+  it('mounts an Asset in the rack, or a named item in a holder', async () => {
+    const { requests, call } = setup(() => created());
+
+    await call('itflow_create_rack_unit', {
+      client_id: 5,
+      rack_id: 2,
+      asset_id: 42,
+      unit_start_number: 10,
+      unit_height: 2,
+      unit_full_depth: true,
+    });
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/rack_units/create.php');
+    expect(requests[0]!.body).toEqual({
+      client_id: 5,
+      rack_id: 2,
+      asset_id: 42,
+      unit_start_number: 10,
+      unit_height: 2,
+      unit_full_depth: 1,
+    });
+
+    const held = { rack_id: 2, unit_device: 'Mini PC', unit_parent_id: 11, unit_position: 1 };
+    await call('itflow_create_rack_unit', held);
+    expect(requests[1]!.body).toEqual(held);
+
+    await expect(
+      call('itflow_create_rack_unit', { rack_id: 2, unit_start_number: 1 }),
+    ).rejects.toThrow(/unit_device/);
+    await expect(
+      call('itflow_create_rack_unit', { rack_id: 2, unit_device: 'Shelf' }),
+    ).rejects.toThrow(/unit_start_number/);
+    expect(requests).toHaveLength(2);
+  });
+
+  it('updates and deletes rack units, and has no rack unit read tool', async () => {
+    const { requests, call } = setup();
+    const update = { unit_id: 11, unit_parent_id: 0, unit_start_number: 5, unit_power_watts: 0 };
+    await call('itflow_update_rack_unit', update);
+    expect(requests[0]!.parsedUrl.pathname).toBe('/api/v1/rack_units/update.php');
+    expect(requests[0]!.body).toEqual(update);
+
+    await call('itflow_delete_rack_unit', { client_id: 5, unit_id: 11 });
+    expect(requests[1]!.parsedUrl.pathname).toBe('/api/v1/rack_units/delete.php');
+    expect(requests[1]!.body).toEqual({ client_id: 5, unit_id: 11 });
+
+    expect(accepts('itflow_update_rack_unit', { unit_id: 11, unit_type: 'KVM / Console' })).toBe(true);
+    expect(accepts('itflow_update_rack_unit', { unit_id: 11, unit_type: 'Server' })).toBe(false);
+    expect(accepts('itflow_update_rack_unit', { unit_id: 11, unit_face: 'both' })).toBe(false);
+    expect(accepts('itflow_update_rack_unit', { unit_id: 11, unit_slots: 25 })).toBe(false);
+    expect(docsModuleTools.map((t) => t.name)).not.toContain('itflow_list_rack_units');
   });
 });

@@ -7,6 +7,7 @@ import { documentTools } from './documents.js';
 import { domainTools } from './domains.js';
 import { networkIpTools } from './network-ips.js';
 import { networkTools } from './networks.js';
+import { rackTools } from './racks.js';
 import { serviceTools } from './services.js';
 import { softwareTools } from './software.js';
 
@@ -19,6 +20,7 @@ export const docsModuleTools: readonly ToolDefinition[] = [
   ...certificateTools,
   ...networkTools,
   ...networkIpTools,
+  ...rackTools,
   ...serviceTools,
   ...documentTools,
 ];
