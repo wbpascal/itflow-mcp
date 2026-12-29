@@ -18,11 +18,15 @@ export const ticketCcTools: ToolDefinition[] = [
       ticket_id: z.number().int().min(1).describe('ID of the Ticket whose CCs to list.'),
       client_id: optionalClientIdSchema,
     },
-    handler: async (args, { client }) =>
-      client.list('ticket_ccs/read.php', {
+    handler: async (args, { client }) => {
+      const result = await client.list('ticket_ccs/read.php', {
         ticket_id: args.ticket_id,
         client_id: args.client_id,
-      }),
+      });
+      // ticket_ccs/read.php ignores limit/offset, so the full list is always here and
+      // the has_more that client.list infers from its default limit would be wrong.
+      return { ...result, limit: Math.max(result.limit, result.count), has_more: false };
+    },
   }),
 
   defineTool({

@@ -92,6 +92,27 @@ describe('support module tools', () => {
     });
   });
 
+  it.each([50, 73])('never reports has_more for a full list of %i CCs', async (length) => {
+    const { fetchImpl } = createMockFetch(() => ({
+      body: {
+        success: 'True',
+        count: length,
+        data: Array.from({ length }, (_, i) => ({ ticket_cc_id: i + 1 })),
+      },
+    }));
+    const client = new ItflowClient({
+      baseUrl: 'https://itflow.hyperneon.io',
+      apiKey: 'k',
+      fetchImpl,
+    });
+    const result = await findTool('itflow_list_ticket_ccs').handler(
+      { ticket_id: 10 },
+      ctxFor(client),
+    );
+    expect(result).toMatchObject({ count: length, limit: length, offset: 0, has_more: false });
+    expect(result.items).toHaveLength(length);
+  });
+
   it('enforces CC notification separation and remove_ticket_cc argument requirements', async () => {
     const { fetchImpl, requests } = createMockFetch((req) => {
       if (req.parsedUrl.pathname.endsWith('create.php')) {
