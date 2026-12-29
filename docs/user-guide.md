@@ -45,7 +45,7 @@ Trailing slashes and a trailing `/api/v1` suffix are normalized automatically.
 
 ## 2. Connecting MCP Clients
 
-`@wpascal/itflow-mcp` runs locally over `stdio` via `npx -y @wpascal/itflow-mcp` (requires Node.js `>= 20.0.0`).
+`@wpascal/itflow-mcp` runs locally over `stdio` via `npx -y @wpascal/itflow-mcp` (requires Node.js `>= 22.0.0`).
 
 ### Claude Desktop
 
@@ -123,14 +123,19 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
 1. **Read (always enabled):** Listing and fetching records (`itflow_list_*`, `itflow_get_*`).
 2. **Tier 1 — Reversible Internal Writes (enabled by default; disabled by `--read-only`):**
    - Creating and updating records internally.
-   - Archiving and unarchiving Clients, Contacts, Locations, Vendors, Assets, Software, Domains, Certificates, Networks, Racks, Services, Documents, Products, and Accounts, as well as Contact and Asset notes.
+   - Archiving and unarchiving Clients, Contacts, Locations, Vendors, Assets, Software, Domains, Certificates, Networks, Racks, Services, Documents, Files, Products, and Accounts, as well as Contact and Asset notes, and Knowledge Base Articles that Clients cannot read.
    - Ticket workflow transitions (`resolve`, `close`, `reopen`), completing and reopening Ticket tasks, and **Internal Notes** (`itflow_add_ticket_internal_note`).
+   - Asking another Agent to approve a Ticket task, writing Knowledge Base Articles for Agents, uploading small text Files, and cancelling Portal Invites.
    - Creating Draft Invoices/Quotes, marking Invoices/Quotes sent via another channel (`mark_sent`), recording Payments without emailing receipts (`itflow_create_payment`), recording Revenues, Transfers, and Recurring Expense runs, Contract activation/renewal/cancellation, and silent Calendar Event creation/editing.
 3. **Tier 2 — External Actions (opt-in via `--allow-external-actions`):**
-   - Operations that email or text Contacts or external guests:
+   - Operations that email or text Contacts or external guests, or make content readable by Clients or the public:
      - `itflow_send_ticket_public_reply`
      - `itflow_add_ticket_cc_and_notify`
      - `itflow_raise_recurring_ticket_now`
+     - `itflow_request_client_task_approval`
+     - `itflow_invite_contact_to_portal`
+     - `itflow_publish_kb_article`
+     - `itflow_unarchive_published_kb_article`
      - `itflow_send_invoice`
      - `itflow_create_recurring_invoice_and_invoice_now`
      - `itflow_send_quote`
@@ -140,21 +145,96 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
      - `itflow_send_event_invites`
      - `itflow_skip_event_occurrence`
 4. **Tier 3 — Permanent Deletes (opt-in via `--allow-destructive`):**
-   - All `itflow_delete_*` tools (`delete.php` endpoints). Most ITFlow entities still require the record to be **Archived** first before deletion succeeds. Ticket tasks, vendor contacts, network IPs, asset interfaces, rack units, Recurring Expenses, Revenues, and Transfers have no archive step and are deleted immediately.
+   - All `itflow_delete_*` tools (`delete.php` endpoints). Most ITFlow entities still require the record to be **Archived** first before deletion succeeds. Ticket tasks, vendor contacts, network IPs, asset interfaces, rack units, Task Approvals, Software Keys, Folders, Recurring Expenses, Revenues, and Transfers have no archive step and are deleted immediately. Knowledge Base Articles can be archived but do not have to be.
 
 > **Priority rule:** `--read-only` (`ITFLOW_READ_ONLY=true`) overrides both `--allow-external-actions` and `--allow-destructive`.
 
+> **Portal Invites:** `--allow-external-actions` also lets the assistant invite existing Contacts to the client portal. Once a Contact accepts, they can sign in to their Client's portal, and **primary and technical Contacts see all of that Client's Tickets there**. An invite expires after 7 days and can be cancelled with `itflow_cancel_portal_invite` until it is accepted. If you already use this flag, the invite tool becomes available when you upgrade.
+
+> **Never available:** the Credential Vault, and giving Task Approvals. ITFlow would record an approval as the API Key's Agent approving, so an assistant could request one and then approve it itself. Contacts and Agents approve in ITFlow or from the emailed link.
+
 ---
 
-## 4. Common Workflows & Example Prompts
+## 4. Reading File Content
+
+The assistant can read the text of Files stored in ITFlow with `itflow_read_file_content` (in the `docs` Module). You decide which file types it may read.
+
+**By default, only these types work:** `txt`, `md`, `markdown`, `csv`, `json`, and `pdf`. Every other type is refused until you allow it.
+
+> **Warning: Files can contain secrets.** Whatever the assistant reads is sent to the AI model. `cfg`, `ovpn`, and `key` files often contain passwords or private keys, so only allow them if that is acceptable to you and your Clients. The types allowed by default are not guaranteed to be safe either: someone may have saved passwords in a `txt` or `csv` File.
+
+### Allowing Another File Type
+
+1. Open the configuration of your MCP client, for example `claude_desktop_config.json` (see [Connecting MCP Clients](#2-connecting-mcp-clients)).
+2. In the `env` block of the ITFlow server, add `ITFLOW_FILE_READ_EXTENSIONS`.
+3. Set it to the **full** list of types you want, separated by commas.
+4. Save the file and restart the MCP client, so that the server restarts too.
+
+> **Important: your list replaces the default list.** It is not added to it. Repeat every default type you want to keep. With `ITFLOW_FILE_READ_EXTENSIONS=cfg`, the assistant can read `cfg` files and nothing else.
+
+A complete entry that keeps the defaults and adds `cfg`:
+
+```json
+{
+  "mcpServers": {
+    "itflow": {
+      "command": "npx",
+      "args": ["-y", "@wpascal/itflow-mcp"],
+      "env": {
+        "ITFLOW_URL": "https://itflow.example.com",
+        "ITFLOW_API_KEY": "your-itflow-api-key",
+        "ITFLOW_FILE_READ_EXTENSIONS": "txt,md,markdown,csv,json,pdf,cfg"
+      }
+    }
+  }
+}
+```
+
+Other values to copy into the same line:
+
+| Goal | Line in the `env` block |
+| --- | --- |
+| Defaults plus `cfg` | `"ITFLOW_FILE_READ_EXTENSIONS": "txt,md,markdown,csv,json,pdf,cfg"` |
+| Defaults plus `ps1` and `bat` scripts | `"ITFLOW_FILE_READ_EXTENSIONS": "txt,md,markdown,csv,json,pdf,ps1,bat"` |
+| Only PDFs | `"ITFLOW_FILE_READ_EXTENSIONS": "pdf"` |
+| Turn reading off | `"ITFLOW_FILE_READ_EXTENSIONS": "none"` |
+
+Use `none` on its own; combined with other types it is an error. Upper or lower case, spaces, and a leading dot do not matter. You can also pass the list on the command line with `--file-read-extensions`, which wins over the variable.
+
+### Which Types Can Be Read
+
+| Type | Can it be read? |
+| --- | --- |
+| `txt`, `md`, `markdown`, `csv`, `json` | Yes, by default |
+| `pdf` | Yes, by default (text only, see below) |
+| `cfg`, `ovpn`, `key` | If you list them. **Often contain passwords or private keys** |
+| `ps1`, `bat` | If you list them |
+| `docx`, `xlsx`, `pptx`, `odt` and other Office files | No, even if listed |
+| `pfx`, `zip`, `tar`, `gz` | No, even if listed |
+| `jpg`, `png`, `gif` and other images, audio, and video | No, even if listed |
+
+Listed types must contain plain text in UTF-8. Anything else is refused as "not readable text". ITFlow remembers a File's type from when it was uploaded, so renaming `router.cfg` to `router.txt` does not make it readable.
+
+### Limits
+
+- **Size:** up to 100 KB, or 10 MB for PDFs. These limits cannot be changed.
+- **PDFs:** the assistant gets the text only. Tables and layout may be lost. Scanned PDFs have no text, and password-protected ones cannot be read. If a PDF has more than 100 KB of text, the assistant has to read it a few pages at a time.
+- **Uploads are separate:** `itflow_upload_text_file` always accepts `txt`, `md`, `markdown`, `csv`, `json`, and `cfg` up to 100 KB, whatever you set here. Turn uploads off with `--read-only`, which disables all other writes too.
+- ITFlow logs every download and updates the File's last-accessed date.
+
+---
+
+## 5. Common Workflows & Example Prompts
 
 ### Helpdesk Triage (`clients,support`)
 
 - *"List open Tickets for Client 12 and summarize which ones have no assigned Agent."*
 - *"Inspect Ticket 415, look up the Client's Assets and recent Documents, and add an Internal Note summarizing probable root causes."*
 - *"Show the task checklist on Ticket 415, mark the backup check done, and add a task to verify the restore (15 minutes)."*
+- *"Ask Agent 2 to approve the firewall change task on Ticket 415."*
 - *"Resolve Ticket 415 and log 00:30:00 of time worked on an Internal Note."*
 - *(With `--allow-external-actions`)* *"Send a Public Reply on Ticket 415 letting the Contact know the VPN certificate has been renewed."*
+- *(With `--allow-external-actions`)* *"Invite Contact 31 of Client 12 to the client portal."*
 
 ### IT Documentation & CMDB (`clients,docs`)
 
@@ -163,6 +243,10 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
 - *"Document 10.0.20.50 to 10.0.20.80 on Network 6 as Reserved, then plug port 12 of switch Asset 31 into the firewall's LAN interface."*
 - *"Show what is mounted in Rack 2 and add a 1U patch panel at U40."*
 - *"Create a new Document in folder 3 for Client 8 from this Markdown runbook."*
+- *"Find the backup report PDF in Client 8's Files and summarize pages 1 to 3."*
+- *"Create a Folder called Network for Client 8 and move Files 40 and 41 into it."*
+- *"Search the Knowledge Base for VPN setup, and draft a new article from Ticket 415's resolution."*
+- *"Add these two keys to Software 22 and hand the first one to Contact 31."*
 - *"Renew Software 22 for 1 year with purchase reference PO-2026-44 and assign it to Assets 14 and 15."*
 
 ### Billing & Contracts (`clients,billing,contracts`)
@@ -181,7 +265,7 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
 
 ---
 
-## 5. Troubleshooting
+## 6. Troubleshooting
 
 ### `Configuration error: Missing ITFLOW_URL` / `Missing ITFLOW_API_KEY`
 Ensure both `ITFLOW_URL` and `ITFLOW_API_KEY` are defined in the `env` block of your MCP client config (or pass `--url` on the command line).
@@ -190,10 +274,15 @@ Ensure both `ITFLOW_URL` and `ITFLOW_API_KEY` are defined in the `env` block of 
 - **Invalid or revoked API Key:** Verify the key under **Admin > API Keys**.
 - **Reverse proxy stripping `X-API-Key`:** `@wpascal/itflow-mcp` sends authentication strictly in the `X-API-Key` HTTP header. Ensure Nginx (`underscores_in_headers` is not required for hyphenated headers, just ensure no proxy rules strip custom `X-*` headers) or Apache forwards `X-API-Key` to PHP.
 - **Role permissions:** Check the linked Agent's Role in **Admin > Users > Roles**. You can call `itflow_list_roles` (in the `ops` Module) to inspect the exact module permission levels (`0` none, `1` read, `2` modify, `3` full) granted to your API Key.
-- **ITFlow module disabled:** Endpoints under Accounts (`bookkeeping`), Calendar/Events (`calendar`), and Trips (`trips`) return HTTP 403 if the corresponding ITFlow module is switched off in **Admin > Settings > Modules**.
+- **ITFlow module disabled:** Endpoints under Accounts (`bookkeeping`), Calendar/Events (`calendar`), Trips (`trips`), and the Knowledge Base (`kb`) return HTTP 403 if the corresponding ITFlow module is switched off in **Admin > Settings > Modules**.
+
+### `File ... has type "...", which this server is not allowed to read`
+The File's type is not in the list of readable types. The error names the type and the types allowed now. Whoever runs the server can add the type to `ITFLOW_FILE_READ_EXTENSIONS` and restart the MCP client; the assistant cannot. Remember to repeat the types you want to keep, and read the warning about secrets first: see [Reading File Content](#4-reading-file-content).
+
+If `itflow_read_file_content` is missing altogether, reading is turned off (`none`) or the `docs` Module is not enabled.
 
 ### `Delete` Fails with `"No resource"` or Update Error
-ITFlow requires many entities (Clients, Contacts, Locations, Vendors, Assets, Software, Domains, Certificates, Networks, Services, Documents, Products) to be **Archived** first (`itflow_archive_*`) before `itflow_delete_*` can permanently remove them.
+ITFlow requires many entities (Clients, Contacts, Locations, Vendors, Assets, Software, Domains, Certificates, Networks, Services, Documents, Files, Products) to be **Archived** first (`itflow_archive_*`) before `itflow_delete_*` can permanently remove them.
 
 ### Record Not Found vs. Empty List
 - `itflow_list_*` tools normalize ITFlow's `"No resource ..."` response into `{ count: 0, limit, offset, has_more: false, items: [] }`.
@@ -207,6 +296,6 @@ ITFlow requires many entities (Clients, Contacts, Locations, Vendors, Assets, So
 
 ## Further Reading
 
-- [Tools Reference](tools-reference.md) — Complete catalog of all 224 MCP tools by Module and safety tier
+- [Tools Reference](tools-reference.md) — Complete catalog of all 318 MCP tools by Module and safety tier
 - [Technical Architecture & Contributor Guide](architecture.md) — Codebase design, programmatic SDK usage, and adding new tools
 - [Domain Glossary](../GLOSSARY.md) — Canonical project terminology
