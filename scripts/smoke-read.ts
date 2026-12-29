@@ -31,7 +31,12 @@ function loadDotEnv(filePath: string): Record<string, string> {
   return env;
 }
 
-const READ_CHECKS: ReadonlyArray<{ label: string; endpoint: string }> = [
+const READ_CHECKS: ReadonlyArray<{
+  label: string;
+  endpoint: string;
+  /** The 403 message ITFlow sends when this optional feature is switched off. */
+  switchedOff?: RegExp;
+}> = [
   { label: 'clients', endpoint: 'clients/read.php' },
   { label: 'contacts', endpoint: 'contacts/read.php' },
   { label: 'locations', endpoint: 'locations/read.php' },
@@ -50,6 +55,11 @@ const READ_CHECKS: ReadonlyArray<{ label: string; endpoint: string }> = [
   { label: 'documents', endpoint: 'documents/read.php' },
   { label: 'files', endpoint: 'files/read.php' },
   { label: 'folders', endpoint: 'folders/read.php' },
+  {
+    label: 'kb_articles',
+    endpoint: 'kb_articles/read.php',
+    switchedOff: /Knowledge Base is switched off/i,
+  },
   { label: 'invoices', endpoint: 'invoices/read.php' },
   { label: 'recurring_inv', endpoint: 'recurring_invoices/read.php' },
   { label: 'quotes', endpoint: 'quotes/read.php' },
@@ -102,6 +112,14 @@ async function main(): Promise<void> {
         `  [OK]   ${check.label.padEnd(16)} count=${res.count} has_more=${res.has_more}`,
       );
     } catch (error) {
+      if (
+        error instanceof ItflowApiError &&
+        error.status === 403 &&
+        check.switchedOff?.test(error.itflowMessage ?? '')
+      ) {
+        console.error(`  [SKIP] ${check.label.padEnd(16)} ${error.itflowMessage}`);
+        continue;
+      }
       failures += 1;
       const detail = error instanceof ItflowApiError ? error.message : String(error);
       console.error(`  [FAIL] ${check.label.padEnd(16)} ${detail}`);

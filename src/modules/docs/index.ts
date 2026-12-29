@@ -7,6 +7,7 @@ import { documentTools } from './documents.js';
 import { domainTools } from './domains.js';
 import { fileTools } from './files.js';
 import { folderTools } from './folders.js';
+import { kbArticleTools } from './kb-articles.js';
 import { networkIpTools } from './network-ips.js';
 import { networkTools } from './networks.js';
 import { rackTools } from './racks.js';
@@ -29,4 +30,5 @@ export const docsModuleTools: readonly ToolDefinition[] = [
   ...documentTools,
   ...fileTools,
   ...folderTools,
+  ...kbArticleTools,
 ];

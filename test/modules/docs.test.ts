@@ -50,11 +50,13 @@ describe('docs module tools', () => {
         expect(tool.tier).toBe('read');
       } else if (tool.name.startsWith('itflow_delete_')) {
         expect(tool.tier).toBe('destructive');
+      } else if (/^itflow_(publish|unarchive_published)_kb_article$/.test(tool.name)) {
+        expect(tool.tier).toBe('external');
       } else {
         expect(tool.tier).toBe('write');
       }
     }
-    expect(docsModuleTools.length).toBe(92);
+    expect(docsModuleTools.length).toBe(101);
   });
 
   it('routes asset reads, creates (with specs/contacts), updates, and lifecycle endpoints', async () => {
