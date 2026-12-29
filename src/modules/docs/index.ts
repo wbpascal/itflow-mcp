@@ -5,6 +5,7 @@ import { assetTools } from './assets.js';
 import { certificateTools } from './certificates.js';
 import { documentTools } from './documents.js';
 import { domainTools } from './domains.js';
+import { fileContentTools } from './file-content.js';
 import { fileTools } from './files.js';
 import { folderTools } from './folders.js';
 import { kbArticleTools } from './kb-articles.js';
@@ -29,6 +30,7 @@ export const docsModuleTools: readonly ToolDefinition[] = [
   ...serviceTools,
   ...documentTools,
   ...fileTools,
+  ...fileContentTools,
   ...folderTools,
   ...kbArticleTools,
 ];

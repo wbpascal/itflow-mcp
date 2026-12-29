@@ -17,6 +17,7 @@ function makeConfig(overrides: Partial<ItflowConfig> = {}): ItflowConfig {
       allowDestructive: false,
     },
     timeoutMs: 5000,
+    fileReadExtensions: ['txt', 'pdf'],
     ...overrides,
   };
 }
@@ -313,6 +314,63 @@ describe('createItflowServer safety tiers and module profiles', () => {
       expect(names.has('itflow_delete_event')).toBe(true);
     } finally {
       await fullHarness.close();
+    }
+  });
+
+  it('gates the milestone 0.2.0 tools by tier, and file reading by its setting', async () => {
+    const modules: ItflowConfig['modules'] = ['clients', 'support', 'docs'];
+    const namesFor = (overrides: Partial<ItflowConfig>) =>
+      new Set(
+        createItflowServer({ config: makeConfig({ modules, ...overrides }) }).registeredTools.map(
+          (t) => t.name,
+        ),
+      );
+    const byTier = {
+      read: ['itflow_list_portal_invites', 'itflow_list_software_keys', 'itflow_list_files', 'itflow_list_folders', 'itflow_list_kb_articles', 'itflow_read_file_content'],
+      write: ['itflow_request_internal_task_approval', 'itflow_cancel_portal_invite', 'itflow_create_software_keys', 'itflow_update_file', 'itflow_create_folder', 'itflow_update_kb_article', 'itflow_upload_text_file'],
+      external: ['itflow_request_client_task_approval', 'itflow_invite_contact_to_portal', 'itflow_publish_kb_article', 'itflow_unarchive_published_kb_article'],
+      destructive: ['itflow_delete_task_approval', 'itflow_delete_software_key', 'itflow_delete_file', 'itflow_delete_folder', 'itflow_delete_kb_article'],
+    };
+    const expectTiers = (names: Set<string>, enabled: string[]) => {
+      for (const [tier, tools] of Object.entries(byTier)) {
+        for (const tool of tools) expect(names.has(tool), tool).toBe(enabled.includes(tier));
+      }
+    };
+
+    const safety = { readOnly: false, allowExternalActions: false, allowDestructive: false };
+    expectTiers(namesFor({ safety }), ['read', 'write']);
+    expectTiers(namesFor({ safety: { ...safety, allowExternalActions: true } }), ['read', 'write', 'external']);
+    expectTiers(namesFor({ safety: { ...safety, allowDestructive: true } }), ['read', 'write', 'destructive']);
+    expectTiers(
+      namesFor({ safety: { readOnly: true, allowExternalActions: true, allowDestructive: true } }),
+      ['read'],
+    );
+
+    const off = namesFor({ fileReadExtensions: [] });
+    expect(off.has('itflow_read_file_content')).toBe(false);
+    expect(off.has('itflow_upload_text_file')).toBe(true);
+  });
+
+  it('passes the configured readable extensions to tool handlers', async () => {
+    const { fetchImpl } = createMockFetch((req) =>
+      req.parsedUrl.pathname.endsWith('download.php')
+        ? { file: 'hostname fw-01' }
+        : { body: { success: 'True', count: 1, data: [{ file_ext: 'cfg', file_name: 'fw.cfg', file_size: 14 }] } },
+    );
+    for (const [fileReadExtensions, isError] of [[['cfg'], false], [['txt'], true]] as const) {
+      const harness = await connectTestClient(
+        makeConfig({ modules: ['docs'], fileReadExtensions: [...fileReadExtensions] }),
+        fetchImpl,
+      );
+      try {
+        const res = await harness.mcpClient.callTool({
+          name: 'itflow_read_file_content',
+          arguments: { file_id: 8 },
+        });
+        expect(Boolean(res.isError)).toBe(isError);
+      } finally {
+        await harness.close();
+      }
     }
   });
 });

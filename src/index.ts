@@ -1,11 +1,13 @@
 export {
   CLI_HELP_TEXT,
   ConfigError,
+  DEFAULT_FILE_READ_EXTENSIONS,
   DEFAULT_MODULES,
   DEFAULT_TIMEOUT_MS,
   MODULE_NAMES,
   normalizeBaseUrl,
   parseConfig,
+  parseFileReadExtensions,
   parseModules,
   type CliControlAction,
   type ItflowConfig,

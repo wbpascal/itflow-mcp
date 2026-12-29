@@ -17,6 +17,15 @@ export const DEFAULT_MODULES: readonly ModuleName[] = [
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
+export const DEFAULT_FILE_READ_EXTENSIONS: readonly string[] = [
+  'txt',
+  'md',
+  'markdown',
+  'csv',
+  'json',
+  'pdf',
+];
+
 export interface SafetyPolicy {
   readOnly: boolean;
   allowExternalActions: boolean;
@@ -29,6 +38,8 @@ export interface ItflowConfig {
   modules: ModuleName[];
   safety: SafetyPolicy;
   timeoutMs: number;
+  /** Lowercase extensions of Files whose content may be read; empty turns reading off. */
+  fileReadExtensions: string[];
 }
 
 export type CliControlAction = 'help' | 'version';
@@ -51,6 +62,7 @@ interface CliOverrides {
   allowExternalActions?: boolean;
   allowDestructive?: boolean;
   timeoutMs?: string;
+  fileReadExtensions?: string;
   control?: CliControlAction;
 }
 
@@ -117,6 +129,10 @@ function parseCliArgs(argv: readonly string[]): CliOverrides {
     }
     if (flag === '--timeout-ms') {
       overrides.timeoutMs = readValue();
+      continue;
+    }
+    if (flag === '--file-read-extensions') {
+      overrides.fileReadExtensions = readValue();
       continue;
     }
 
@@ -238,6 +254,33 @@ function parseTimeoutMs(raw: string | undefined): number {
   return value;
 }
 
+export function parseFileReadExtensions(raw: string | undefined): string[] {
+  if (raw === undefined || raw.trim() === '') {
+    return [...DEFAULT_FILE_READ_EXTENSIONS];
+  }
+
+  const extensions = new Set<string>();
+  for (const part of raw.split(',')) {
+    const extension = part.trim().toLowerCase().replace(/^\./, '');
+    if (!/^[a-z0-9]+$/.test(extension)) {
+      throw new ConfigError(
+        `Invalid ITFLOW_FILE_READ_EXTENSIONS "${raw}": "${part.trim()}" is not a file extension. Use a comma-separated list such as "txt,md,cfg", or "none" to turn reading off.`,
+      );
+    }
+    extensions.add(extension);
+  }
+
+  if (extensions.has('none')) {
+    if (extensions.size > 1) {
+      throw new ConfigError(
+        `Invalid ITFLOW_FILE_READ_EXTENSIONS "${raw}": "none" turns reading off and cannot be combined with file extensions.`,
+      );
+    }
+    return [];
+  }
+  return [...extensions];
+}
+
 export function parseConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
   argv: readonly string[] = [],
@@ -258,6 +301,9 @@ export function parseConfig(
 
   const modules = parseModules(cli.modules ?? env.ITFLOW_MODULES);
   const timeoutMs = parseTimeoutMs(cli.timeoutMs ?? env.ITFLOW_TIMEOUT_MS);
+  const fileReadExtensions = parseFileReadExtensions(
+    cli.fileReadExtensions ?? env.ITFLOW_FILE_READ_EXTENSIONS,
+  );
 
   const readOnly =
     cli.readOnly ?? parseBooleanEnv('ITFLOW_READ_ONLY', env.ITFLOW_READ_ONLY, false);
@@ -288,6 +334,7 @@ export function parseConfig(
         allowDestructive,
       },
       timeoutMs,
+      fileReadExtensions,
     },
   };
 }
@@ -304,6 +351,8 @@ Environment variables:
   ITFLOW_ALLOW_EXTERNAL_ACTIONS  Enable customer-contacting External Actions (default: false)
   ITFLOW_ALLOW_DESTRUCTIVE       Enable permanent delete tools (default: false)
   ITFLOW_TIMEOUT_MS              HTTP timeout in ms (default: ${DEFAULT_TIMEOUT_MS})
+  ITFLOW_FILE_READ_EXTENSIONS    File types whose content can be read; replaces the default, "none" turns it off
+                                 (default: ${DEFAULT_FILE_READ_EXTENSIONS.join(',')})
 
 Options (override environment variables):
   --url <url>                    Override ITFLOW_URL
@@ -314,6 +363,7 @@ Options (override environment variables):
   --allow-destructive            Enable Tier 3 permanent deletes
   --no-allow-destructive         Disable Tier 3 permanent deletes
   --timeout-ms <ms>              Override ITFLOW_TIMEOUT_MS
+  --file-read-extensions <list>  Override ITFLOW_FILE_READ_EXTENSIONS
   -h, --help                     Show this help text
   -v, --version                  Show version
 `;

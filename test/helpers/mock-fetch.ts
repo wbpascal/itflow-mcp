@@ -8,8 +8,10 @@ export interface RecordedRequest {
 
 export interface MockResponseSpec {
   status?: number;
-  body: unknown;
+  body?: unknown;
   rawText?: string;
+  /** Send this as a file (application/octet-stream), as files/download.php does. */
+  file?: string | Uint8Array | ReadableStream<Uint8Array>;
 }
 
 export function createMockFetch(
@@ -45,6 +47,12 @@ export function createMockFetch(
 
     const spec = await responder(record);
     const status = spec.status ?? 200;
+    if (spec.file !== undefined) {
+      return new Response(spec.file as ConstructorParameters<typeof Response>[0], {
+        status,
+        headers: { 'Content-Type': 'application/octet-stream' },
+      });
+    }
     const text = spec.rawText ?? JSON.stringify(spec.body);
 
     return new Response(text, {

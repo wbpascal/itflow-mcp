@@ -13,6 +13,7 @@ function makeCtx(client: ItflowClient) {
   return {
     client,
     safety: { readOnly: false, allowExternalActions: true, allowDestructive: true },
+    fileReadExtensions: [],
   };
 }
 

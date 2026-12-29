@@ -14,6 +14,7 @@ describe('support module tools', () => {
   const ctxFor = (client: ItflowClient) => ({
     client,
     safety: { readOnly: false, allowExternalActions: true, allowDestructive: true },
+    fileReadExtensions: [],
   });
 
   it('keeps itflow_create_ticket free of external customer notifications', async () => {

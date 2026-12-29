@@ -9,6 +9,7 @@ type Responder = Parameters<typeof createMockFetch>[0];
 export function createHarness(
   tools: readonly ToolDefinition[],
   responder: Responder = () => ({ body: { success: 'True', count: 1 } }),
+  fileReadExtensions: readonly string[] = [],
 ) {
   const { fetchImpl, requests } = createMockFetch(responder);
   const client = new ItflowClient({ baseUrl: 'https://itflow.example.com', apiKey: 'k', fetchImpl });
@@ -31,6 +32,7 @@ export function createHarness(
       find(name).handler(z.object(find(name).inputSchema).parse(args), {
         client,
         safety: { readOnly: false, allowExternalActions: true, allowDestructive: true },
+        fileReadExtensions,
       }),
     accepts: (name: string, args: Record<string, unknown>) =>
       z.object(find(name).inputSchema).safeParse(args).success,
