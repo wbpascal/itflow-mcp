@@ -39,7 +39,7 @@ const seed = () =>
 describe('mock ITFlow', () => {
   it('lists oldest first, 50 at a time, like ITFlow', async () => {
     const itflow = seed();
-    // Asks the endpoint, not the tool, which is going to use another order (ADR-0004).
+    // Asks the endpoint, not the tool, which uses another order (ADR-0004).
     const page = await clientFor(itflow).list('tickets/read.php');
     expect(page.items.map((t) => t.ticket_id)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
 

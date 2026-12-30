@@ -60,6 +60,7 @@ Core design choices are documented in `docs/adr/`:
 │   ├── config.ts                 # Env + CLI flag parsing, URL & module normalization
 │   ├── client.ts                 # HTTP client, auth header, envelope normalization, error model
 │   ├── tooling.ts                # defineTool(), safety tier predicates, MCP annotations, shared Zod schemas
+│   ├── scan.ts                   # listNewestFirst(): newest-first order and filters ITFlow does not offer
 │   ├── instructions.ts           # buildInstructions(): MCP server instructions for the active config
 │   ├── server.ts                 # createItflowServer() factory wiring McpServer + tools
 │   └── modules/
@@ -109,6 +110,17 @@ Core design choices are documented in `docs/adr/`:
   - `mutate(endpoint, body)` -> `POST` returning `{ count, ...extraFields }`, also preserving non-empty `message` (e.g. `recurring_invoices/status.php`) and array `data` as `items` (e.g. `tags/update.php`).
   - `download(endpoint, query, maxBytes)` -> `GET` returning raw bytes, for `files/download.php`. It stops reading once `maxBytes` is exceeded (`too_large`). Only `application/octet-stream` counts as a file, so a JSON failure or a proxy's login page becomes an `ItflowApiError` and is never returned as content.
 - **Error taxonomy (`ItflowApiError`)**: classifies failures into `http`, `api`, `not_found`, `network`, `parse`, or `too_large`, converted into `{ isError: true, content: [...] }` by `formatToolError()`.
+
+### Newest-First Lists & Filters (`src/scan.ts`)
+
+Some `read.php` endpoints only sort by ID ascending, report no total, and accept no filter beyond the Client ([ADR-0004](adr/0004-filter-lists-inside-the-server.md)). `listNewestFirst(client, endpoint, { idField, query, matches, limit, offset })` makes up for that. `itflow_list_tickets` uses it (**breaking in 0.2.0:** the tool used to list oldest first).
+
+- **Finding the end**: it reads the first page of 200. If that is not full, it holds everything and no other request is needed. Otherwise one-record probes at multiples of 200 find the last page, first doubling the page number, then by binary search.
+- **Reading backwards**: from the last page towards the first, until `limit` is filled. Records are deduplicated by ID, because a Delete during the scan moves later records to lower offsets.
+- **Without `matches`**: `offset` jumps straight to the right place, and there is no cap, so paging reaches every record.
+- **With `matches`**: `limit` and `offset` count matches. At most 2,000 records are read, not counting those read to find the last page. `scan_complete` is `false` when that cap stopped the scan before the requested page was full.
+- **`has_more`**: `true` whenever unread records remain, even if none of them turns out to match.
+- **Errors**: a failed request fails the whole call, so a partial result is never returned as if it were complete.
 
 ### Tool Registration & Safety Filtering (`src/tooling.ts`, `src/server.ts`)
 

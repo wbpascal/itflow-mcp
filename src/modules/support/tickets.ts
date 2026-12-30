@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { ItflowRecord } from '../../client.js';
+import { listNewestFirst } from '../../scan.js';
 import {
   defineTool,
   optionalClientIdSchema,
@@ -70,21 +72,65 @@ const ticketSharedFields = {
     .describe('Contact IDs the Ticket is about (never emailed; replaces existing list when sent).'),
 };
 
+type TicketState = 'open' | 'resolved' | 'closed';
+
+interface TicketFilters {
+  state?: TicketState;
+  ticket_assigned_to?: number;
+  ticket_subject?: string;
+}
+
+/** From the timestamps, because the API has no endpoint for Ticket statuses. */
+function ticketState(ticket: ItflowRecord): TicketState {
+  if (ticket.ticket_closed_at) return 'closed';
+  return ticket.ticket_resolved_at ? 'resolved' : 'open';
+}
+
+/** A check for all given filters, or undefined if there are none. */
+function ticketMatcher(filters: TicketFilters): ((ticket: ItflowRecord) => boolean) | undefined {
+  const { state, ticket_assigned_to: agentId } = filters;
+  const subject = filters.ticket_subject?.toLowerCase();
+  if (state === undefined && agentId === undefined && subject === undefined) {
+    return undefined;
+  }
+  return (ticket) =>
+    (state === undefined || ticketState(ticket) === state) &&
+    (agentId === undefined || Number(ticket.ticket_assigned_to ?? 0) === agentId) &&
+    (subject === undefined || String(ticket.ticket_subject ?? '').toLowerCase().includes(subject));
+}
+
 export const ticketTools: ToolDefinition[] = [
   defineTool({
     name: 'itflow_list_tickets',
     title: 'List Tickets',
     description:
-      'List ITFlow Tickets visible to the API Key Agent, optionally filtered by client_id, with limit/offset pagination.',
+      'List ITFlow Tickets visible to the API Key Agent, newest first, optionally filtered by Client, state, assigned Agent and subject. limit and offset count matching Tickets. Filters other than client_id search at most the newest 2,000 Tickets: if scan_complete is false, older ones were not searched and a higher offset will not reach them, so pass client_id to narrow the search.',
     module: 'support',
     tier: 'read',
     inputSchema: {
       client_id: optionalClientIdSchema,
+      state: z
+        .enum(['open', 'resolved', 'closed'])
+        .optional()
+        .describe('Only Tickets in this state. "open" is every Ticket neither resolved nor closed.'),
+      ticket_assigned_to: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe('Only Tickets assigned to this Agent user ID (0 for unassigned).'),
+      ticket_subject: z
+        .string()
+        .min(1)
+        .optional()
+        .describe('Only Tickets whose subject contains this text, ignoring case.'),
       ...paginationSchema,
     },
     handler: async (args, { client }) =>
-      client.list('tickets/read.php', {
-        client_id: args.client_id,
+      listNewestFirst(client, 'tickets/read.php', {
+        idField: 'ticket_id',
+        query: { client_id: args.client_id },
+        matches: ticketMatcher(args),
         limit: args.limit,
         offset: args.offset,
       }),

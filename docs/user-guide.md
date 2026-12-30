@@ -229,12 +229,27 @@ Listed types must contain plain text in UTF-8. Anything else is refused as "not 
 ### Helpdesk Triage (`clients,support`)
 
 - *"List open Tickets for Client 12 and summarize which ones have no assigned Agent."*
+- *"Which open Tickets with VPN in the subject are assigned to Agent 2?"*
 - *"Inspect Ticket 415, look up the Client's Assets and recent Documents, and add an Internal Note summarizing probable root causes."*
 - *"Show the task checklist on Ticket 415, mark the backup check done, and add a task to verify the restore (15 minutes)."*
 - *"Ask Agent 2 to approve the firewall change task on Ticket 415."*
 - *"Resolve Ticket 415 and log 00:30:00 of time worked on an Internal Note."*
 - *(With `--allow-external-actions`)* *"Send a Public Reply on Ticket 415 letting the Contact know the VPN certificate has been renewed."*
 - *(With `--allow-external-actions`)* *"Invite Contact 31 of Client 12 to the client portal."*
+
+#### Finding Tickets
+
+`itflow_list_tickets` lists the newest Tickets first. These filters can be combined with each other and with `client_id`:
+
+| Filter | Finds |
+| --- | --- |
+| `state` | `open` (neither resolved nor closed), `resolved` (but not closed), or `closed` Tickets |
+| `ticket_assigned_to` | Tickets assigned to this Agent ID, or unassigned ones with `0` |
+| `ticket_subject` | Tickets whose subject contains this text, ignoring case |
+
+ITFlow cannot apply these filters itself, so the server searches the newest 2,000 Tickets. If that was not enough, the response says `scan_complete: false`: older Tickets were not searched, and a higher `offset` will not reach them. Pass `client_id` to search only one Client's Tickets. Without these filters there is no such limit.
+
+> **Breaking in 0.2.0:** `itflow_list_tickets` used to list the oldest Tickets first. Anything that pages through Tickets with `offset` now gets them in the opposite order.
 
 ### IT Documentation & CMDB (`clients,docs`)
 

@@ -110,6 +110,11 @@ describe('server instructions', () => {
     expect((await connect('--modules', 'support')).text).not.toContain('itflow_list_clients');
   });
 
+  it('say not to page on after an incomplete scan, if a tool can report one', async () => {
+    expect((await connect('--modules', 'support')).text).toMatch(/scan_complete is false.*client_id/);
+    expect((await connect('--modules', 'ops')).text).not.toContain('scan_complete');
+  });
+
   it('say when reading File content is turned off', async () => {
     const off = 'Reading File content is turned off';
     expect((await connect('--file-read-extensions', 'none')).text).toContain(off);

@@ -148,7 +148,12 @@ function describeWorkflows(registeredTools: readonly ToolDefinition[]): string {
       `- Billing a Client: itflow_create_invoice makes a draft with its line items. itflow_mark_invoice_sent only records it as sent, without an email.${send}`,
     );
   }
-  steps.push('- Lists are paged: while has_more is true, repeat the call with a higher offset if the tool takes one.');
+  const cappedNote = has('itflow_list_tickets')
+    ? ' If scan_complete is false, a higher offset finds nothing more: narrow the search, for example with client_id, or say that older records were not searched.'
+    : '';
+  steps.push(
+    `- Lists are paged: while has_more is true, repeat the call with a higher offset if the tool takes one.${cappedNote}`,
+  );
   return `Workflows:\n${steps.join('\n')}`;
 }
 

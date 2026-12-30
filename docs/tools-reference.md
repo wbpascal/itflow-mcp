@@ -74,7 +74,7 @@ Helpdesk & delivery: Tickets, Ticket Tasks (+ Task Approvals), Recurring Tickets
 
 | Tool | Safety Tier | ITFlow Endpoint | Description |
 | --- | --- | --- | --- |
-| `itflow_list_tickets` | Read | `GET tickets/read.php` | List ITFlow Tickets visible to the API Key Agent, optionally filtered by client_id, with limit/offset pagination. |
+| `itflow_list_tickets` | Read | `GET tickets/read.php` | List ITFlow Tickets visible to the API Key Agent, newest first, optionally filtered by Client, state, assigned Agent and subject. limit and offset count matching Tickets. Filters other than client_id search at most the newest 2,000 Tickets: if scan_complete is false, older ones were not searched and a higher offset will not reach them, so pass client_id to narrow the search. **Breaking in 0.2.0:** the order was oldest first. |
 | `itflow_get_ticket` | Read | `GET tickets/read.php` | Fetch a single ITFlow Ticket by ticket_id, including its status details, tags, CCs, and linked people. |
 | `itflow_create_ticket` | Tier 1 (`write`) | `POST tickets/create.php` | Create a new ITFlow Ticket (for a Client or internal work when client_id is 0/omitted). Does not email the Client Contact; use ticket_notify="agents" to notify internal Agents only. |
 | `itflow_update_ticket` | Tier 1 (`write`) | `POST tickets/update.php` | Update fields on an open ITFlow Ticket (closed Tickets cannot be updated). Omitted fields keep their current values. |
