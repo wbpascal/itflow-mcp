@@ -11,6 +11,7 @@ function makeConfig(overrides: Partial<ItflowConfig> = {}): ItflowConfig {
     baseUrl: 'https://itflow.hyperneon.io',
     apiKey: 'test-key',
     modules: ['clients', 'support'],
+    corePreset: false,
     safety: {
       readOnly: false,
       allowExternalActions: false,

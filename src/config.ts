@@ -36,6 +36,8 @@ export interface ItflowConfig {
   baseUrl: string;
   apiKey: string;
   modules: ModuleName[];
+  /** Whether the Core Preset is registered, on top of any Modules. */
+  corePreset: boolean;
   safety: SafetyPolicy;
   timeoutMs: number;
   /** Lowercase extensions of Files whose content may be read; empty turns reading off. */
@@ -206,39 +208,41 @@ export function normalizeBaseUrl(rawUrl: string): string {
   return `${parsed.origin}${pathname}`;
 }
 
-export function parseModules(raw: string | undefined): ModuleName[] {
-  if (raw === undefined || raw.trim() === '') {
-    return [...DEFAULT_MODULES];
-  }
-
-  const tokens = raw
+export function parseModules(
+  raw: string | undefined,
+): Pick<ItflowConfig, 'modules' | 'corePreset'> {
+  const tokens = (raw ?? '')
     .split(',')
     .map((part) => part.trim().toLowerCase())
     .filter((part) => part.length > 0);
 
   if (tokens.length === 0) {
-    return [...DEFAULT_MODULES];
+    return { modules: [...DEFAULT_MODULES], corePreset: false };
   }
 
-  const result: ModuleName[] = [];
+  const corePreset = tokens.includes('core');
+  const modules: ModuleName[] = [];
   const validSet = new Set<string>(MODULE_NAMES);
 
   for (const token of tokens) {
     if (token === 'all') {
-      return [...MODULE_NAMES];
+      return { modules: [...MODULE_NAMES], corePreset };
+    }
+    if (token === 'core') {
+      continue;
     }
     if (!validSet.has(token)) {
       throw new ConfigError(
-        `Unknown module "${token}" in ITFLOW_MODULES. Valid modules: ${MODULE_NAMES.join(', ')}, all.`,
+        `Unknown module "${token}" in ITFLOW_MODULES. Valid values: ${MODULE_NAMES.join(', ')}, core, all.`,
       );
     }
     const mod = token as ModuleName;
-    if (!result.includes(mod)) {
-      result.push(mod);
+    if (!modules.includes(mod)) {
+      modules.push(mod);
     }
   }
 
-  return result;
+  return { modules, corePreset };
 }
 
 function parseTimeoutMs(raw: string | undefined): number {
@@ -299,7 +303,7 @@ export function parseConfig(
     );
   }
 
-  const modules = parseModules(cli.modules ?? env.ITFLOW_MODULES);
+  const { modules, corePreset } = parseModules(cli.modules ?? env.ITFLOW_MODULES);
   const timeoutMs = parseTimeoutMs(cli.timeoutMs ?? env.ITFLOW_TIMEOUT_MS);
   const fileReadExtensions = parseFileReadExtensions(
     cli.fileReadExtensions ?? env.ITFLOW_FILE_READ_EXTENSIONS,
@@ -328,6 +332,7 @@ export function parseConfig(
       baseUrl,
       apiKey,
       modules,
+      corePreset,
       safety: {
         readOnly,
         allowExternalActions,
@@ -346,7 +351,9 @@ MCP server for self-hosted ITFlow instances (stdio transport).
 Environment variables:
   ITFLOW_URL                     Required. Base URL of your ITFlow Instance (e.g. https://itflow.hyperneon.io)
   ITFLOW_API_KEY                 Required. API Key sent via X-API-Key header
-  ITFLOW_MODULES                 Comma-separated modules: ${MODULE_NAMES.join(', ')}, all (default: ${DEFAULT_MODULES.join(',')})
+  ITFLOW_MODULES                 Comma-separated modules: ${MODULE_NAMES.join(', ')}, all, or core (default: ${DEFAULT_MODULES.join(',')})
+                                 core: only the most used tools, for MCP clients that load every tool up front;
+                                 can be combined with modules (core,billing)
   ITFLOW_READ_ONLY               Disable all write tools (default: false)
   ITFLOW_ALLOW_EXTERNAL_ACTIONS  Enable customer-contacting External Actions (default: false)
   ITFLOW_ALLOW_DESTRUCTIVE       Enable permanent delete tools (default: false)

@@ -30,8 +30,9 @@ async function main(): Promise<void> {
 
   await server.connect(transport);
 
+  const modules = [...(config.corePreset ? ['core'] : []), ...config.modules].join(',');
   process.stderr.write(
-    `itflow-mcp v${SERVER_VERSION} ready on stdio (instance=${config.baseUrl}, modules=${config.modules.join(',')}, tools=${registeredTools.length}, readOnly=${config.safety.readOnly}, externalActions=${config.safety.allowExternalActions}, destructive=${config.safety.allowDestructive})\n`,
+    `itflow-mcp v${SERVER_VERSION} ready on stdio (instance=${config.baseUrl}, modules=${modules}, tools=${registeredTools.length}, readOnly=${config.safety.readOnly}, externalActions=${config.safety.allowExternalActions}, destructive=${config.safety.allowDestructive})\n`,
   );
 }
 

@@ -119,7 +119,7 @@ claude mcp add itflow \
 
 ## Module Profiles
 
-To keep active tool count bounded for LLM tool-calling reliability, `@wpascal/itflow-mcp` groups ITFlow resources into six Modules selectable via `ITFLOW_MODULES` or `--modules` (comma-separated, or `all`).
+To keep active tool count bounded for LLM tool-calling reliability, `@wpascal/itflow-mcp` groups ITFlow resources into six Modules selectable via `ITFLOW_MODULES` or `--modules` (comma-separated, or `all`). For MCP clients that load every tool up front, there is also the much smaller [Core Preset](#core-preset).
 
 **Default profile**: `clients,support,docs`
 
@@ -134,6 +134,40 @@ To keep active tool count bounded for LLM tool-calling reliability, `@wpascal/it
 | **`all`** | All six Modules | **99** | **159** | **15** | **45** | **318** |
 
 > **Excluded by design:** ITFlow's **Credential Vault** (`credentials/`) requires a separate decryption password and is intentionally not exposed. **Giving a Task Approval** (`task_approvals/approve.php`) is not exposed either: ITFlow would record it as the API Key's Agent approving, so an assistant could request an approval and then approve it itself.
+
+### Core Preset
+
+`core` selects the 36 most used tools of several Modules. Use it if your MCP client loads every tool definition up front, because the default profile then takes up a large part of the model's context or exceeds the client's tool limit.
+
+- `ITFLOW_MODULES=core` registers only these tools. `core,billing` adds the whole `billing` Module. `all` already contains them.
+- `core` is not a Module and not part of the default profile.
+- Safety tiers apply as usual: `itflow_send_ticket_public_reply` needs `--allow-external-actions`, and `--read-only` leaves only the read tools. No tool in it can Archive or Delete.
+
+| Module | Tools in the Core Preset (without the `itflow_` prefix) |
+| --- | --- |
+| `clients` (8) | `list_clients`, `get_client`, `list_contacts`, `get_contact`, `create_contact`, `update_contact`, `list_locations`, `list_vendors` |
+| `support` (13) | `list_tickets`, `get_ticket`, `create_ticket`, `update_ticket`, `resolve_ticket`, `close_ticket`, `reopen_ticket`, `list_ticket_replies`, `add_ticket_internal_note`, `send_ticket_public_reply`, `list_ticket_tasks`, `create_ticket_task`, `complete_ticket_task` |
+| `docs` (14) | `list_assets`, `get_asset`, `create_asset`, `update_asset`, `list_documents`, `get_document`, `create_document`, `update_document`, `list_networks`, `list_domains`, `list_certificates`, `list_software`, `list_kb_articles`, `get_kb_article` |
+| `ops` (1) | `list_agents`, needed to assign Tickets |
+
+#### Which MCP clients should use it
+
+Clients that load tools on demand work better with the default profile, because `core` hides tools they could find. Status as of 2026-12-30; clients change quickly, so check yours if in doubt.
+
+| MCP client | Loads tools on demand | Use `core` | Source |
+| --- | --- | --- | --- |
+| Claude Code | Yes, by default | No | [docs](https://code.claude.com/docs/en/mcp) |
+| claude.ai chat | Yes, with "Only when a chat needs them" selected | Only without that setting | [issue](https://github.com/anthropics/claude-ai-mcp/issues/401) |
+| VS Code Copilot | Yes for recent Claude models; rolled out to GPT-5.4 and 5.5, initially opt-in | Only with other models | [1.118 notes](https://github.com/microsoft/vscode-docs/blob/main/release-notes/v1_118.md) |
+| VS Code with your own model key | No, capped at 128 tools | **Yes** | [PR](https://github.com/microsoft/vscode/pull/339184) |
+| Codex | Can defer tools; default behavior not confirmed | If your context fills up | [config reference](https://developers.openai.com/codex/config-reference) |
+| Cursor (its site now says "Grok Build") | Yes | No | [blog](https://cursor.com/blog/dynamic-context-discovery) |
+| Antigravity | Yes, by default | No | [docs](https://antigravity.google/docs/mcp) |
+| OpenCode | Yes, through Code Mode by default | No | [docs](https://opencode.ai/docs/mcp-servers/) |
+| Cline | No, per a third-party test | **Yes** | [PR](https://github.com/scrapingrabbit/scrapingrabbit-mcp/pull/31) |
+| Zed | No, per a third-party reading of its source | **Yes** | [PR](https://github.com/scrapingrabbit/scrapingrabbit-mcp/pull/31) |
+| Gemini CLI | Reported no; not confirmed | **Yes** | [blog](https://blog.mornati.net/your-mcp-input-context-which-ides-lazy-load-and-how-leanproxy-keeps-it-flat/), [PR](https://github.com/scrapingrabbit/scrapingrabbit-mcp/pull/31) |
+| Windsurf (now Devin Desktop) | Reported no, with a 100-tool cap; may be outdated | **Yes** | [blog](https://blog.mornati.net/your-mcp-input-context-which-ides-lazy-load-and-how-leanproxy-keeps-it-flat/) |
 
 ---
 
@@ -175,7 +209,7 @@ CLI flags override environment variables.
 | --- | --- | --- | --- |
 | `ITFLOW_URL` | `--url <url>` | _(required)_ | Base URL of your ITFlow Instance (subpaths supported) |
 | `ITFLOW_API_KEY` | _(env only)_ | _(required)_ | ITFlow API Key sent via `X-API-Key` header |
-| `ITFLOW_MODULES` | `--modules <list>` | `clients,support,docs` | Comma-separated Modules (`clients`, `support`, `docs`, `billing`, `contracts`, `ops`, or `all`) |
+| `ITFLOW_MODULES` | `--modules <list>` | `clients,support,docs` | Comma-separated Modules (`clients`, `support`, `docs`, `billing`, `contracts`, `ops`, or `all`), and/or `core` for the [Core Preset](#core-preset) |
 | `ITFLOW_READ_ONLY` | `--read-only` / `--no-read-only` | `false` | Disable all write, external, and destructive tools |
 | `ITFLOW_ALLOW_EXTERNAL_ACTIONS` | `--allow-external-actions` / `--no-allow-external-actions` | `false` | Enable Tier 2 External Action tools |
 | `ITFLOW_ALLOW_DESTRUCTIVE` | `--allow-destructive` / `--no-allow-destructive` | `false` | Enable Tier 3 permanent Delete tools |

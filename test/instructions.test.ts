@@ -122,6 +122,57 @@ describe('server instructions', () => {
     expect((await connect('--modules', 'support', '--file-read-extensions', 'none')).text).not.toContain(off);
   });
 
+  describe('for the Core Preset', () => {
+    const section = (text: string, start: string) =>
+      text.match(new RegExp(`^${start}.*(?:\\n- .*)*`, 'm'))?.[0] ?? '';
+    const names = (text: string) => [...text.matchAll(/^- (\w+):/gm)].map((match) => match[1]);
+
+    it('name the Modules it takes tools from as partly available, not as enabled', async () => {
+      const { text } = await connect('--modules', 'core');
+      expect(text).not.toContain('Enabled Modules:');
+      expect(names(section(text, 'Core Preset'))).toEqual(['clients', 'support', 'docs', 'ops']);
+      expect(names(section(text, 'Modules not enabled'))).toEqual(['billing', 'contracts']);
+    });
+
+    it('list a Module once when it is enabled as well', async () => {
+      const { text } = await connect('--modules', 'core,support,billing');
+      expect(names(section(text, 'Enabled Modules:'))).toEqual(['support', 'billing']);
+      expect(names(section(text, 'Core Preset'))).toEqual(['clients', 'docs', 'ops']);
+      expect(names(section(text, 'Modules not enabled'))).toEqual(['contracts']);
+      expect((await connect('--modules', 'core,all')).text).toBe(
+        (await connect('--modules', 'all')).text,
+      );
+    });
+
+    it('do not promise what only the whole Module can do', async () => {
+      const { text } = await connect('--modules', 'core');
+      const hint = text.match(/^.*Search for these tools.*$/m)?.[0] ?? '';
+      expect(hint).toMatch(/customers.*support tickets.*documentation.*staff users/);
+      expect(hint).not.toMatch(/projects|calendars|trips/);
+      expect(text).toMatch(/External Actions are disabled.*Public Replies/);
+      expect(text).not.toMatch(/Portal Invites|publish Knowledge Base/);
+      expect(text).toContain('Internal Note vs Public Reply');
+    });
+
+    it('say that it can neither Delete nor Archive, even with Deletes allowed', async () => {
+      for (const flags of [[], ['--allow-destructive']]) {
+        const { text } = await connect('--modules', 'core', ...flags);
+        expect(text).toContain('no tools to Delete or Archive');
+        expect(text).not.toMatch(/Deletes are enabled|offer that instead|Prefer Archive/);
+      }
+    });
+
+    it('say which records cannot be Archived or Deleted next to a Module whose records can', async () => {
+      const exception = 'Records of clients, support, docs, ops can be neither Archived nor Deleted';
+      for (const flags of [[], ['--allow-destructive']]) {
+        const { text } = await connect('--modules', 'core,billing', ...flags);
+        expect(text).toMatch(/Deletes are (en|dis)abled/);
+        expect(text).toContain(exception);
+      }
+      expect((await connect('--modules', 'core,all')).text).not.toContain('can be neither');
+    });
+  });
+
   it('put purpose, disabled tiers and Modules before terms and workflows', async () => {
     const { text } = await connect();
     const positions = ['ITFlow is', 'are disabled', 'Enabled Modules:', 'Terms:', 'Workflows:'].map(
@@ -134,7 +185,8 @@ describe('server instructions', () => {
   it('stay within limits for every config', async () => {
     const moduleSets = Array.from({ length: 2 ** MODULE_NAMES.length - 1 }, (_, i) =>
       MODULE_NAMES.filter((_name, bit) => (i + 1) & (1 << bit)).join(','),
-    );
+    ).flatMap((modules) => [modules, `core,${modules}`]);
+    moduleSets.push('core');
     const safetyFlags = [
       [],
       ['--allow-external-actions'],

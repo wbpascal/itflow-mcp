@@ -14,7 +14,7 @@ flowchart LR
     CLI["src/cli.ts\nStdioServerTransport"]
     Config["src/config.ts\nparseConfig()"]
     Server["src/server.ts\ncreateItflowServer()"]
-    Filter["Safety Tier & Module Filter\nisTierEnabled() + MODULE_TOOLS"]
+    Filter["Safety Tier & Module Filter\nisTierEnabled() + getToolsForModules()"]
     Tools["src/modules/*\n318 Granular ToolDefinitions"]
     HTTP["src/client.ts\nItflowClient (fetch + X-API-Key)"]
     ITFlow["Self-Hosted ITFlow Instance\n/api/v1/**/*.php"]
@@ -65,6 +65,7 @@ Core design choices are documented in `docs/adr/`:
 │   ├── server.ts                 # createItflowServer() factory wiring McpServer + tools
 │   └── modules/
 │       ├── index.ts              # MODULE_TOOLS registry & getToolsForModules()
+│       ├── core-preset.ts        # CORE_PRESET_TOOL_NAMES: the tools selected by `core`
 │       ├── clients/              # Clients, Contacts, Contact Notes, Portal Invites, Locations, Vendors, Vendor Contacts (42 tools)
 │       ├── support/              # Tickets, Ticket Tasks, Task Approvals, Recurring Tickets, Ticket Replies, Ticket CCs, Projects (45 tools)
 │       ├── docs/                 # Assets, Asset Notes, Asset Interfaces, Software, Software Keys, Domains, Certificates, Networks, Network IPs, Racks, Services, Documents, Files, Folders, Knowledge Base Articles (103 tools)
@@ -78,6 +79,7 @@ Core design choices are documented in `docs/adr/`:
     ├── config.test.ts            # CLI/env parsing & validation tests
     ├── client.test.ts            # Envelope normalization, auth header, and error redaction tests
     ├── server.test.ts            # End-to-end MCP InMemoryTransport tests (module & tier gating)
+    ├── core-preset.test.ts       # Core Preset: size limit, existing tools, tiers, combination with Modules
     ├── instructions.test.ts      # Server instructions per config, including their length limit
     ├── evals/*.test.ts           # Tests of the agent eval's mock, tasks, agent loop, and report (no model)
     └── modules/*.test.ts         # Per-module invariant & endpoint routing tests
@@ -92,7 +94,7 @@ Core design choices are documented in `docs/adr/`:
 `parseConfig(env, argv)` merges environment variables with CLI overrides (CLI flags always win):
 
 - **URL normalization (`normalizeBaseUrl`)**: validates `http:` / `https:`, strips query/hash, removes trailing slashes, and strips a trailing `/api/v1` so users can paste either `https://itflow.example.com` or `https://itflow.example.com/itflow/api/v1`.
-- **Module parsing (`parseModules`)**: splits comma-separated names, deduplicates preserving order, expands `all` to all six `MODULE_NAMES`, and rejects unknown module names with `ConfigError`.
+- **Module parsing (`parseModules`)**: splits comma-separated names, deduplicates preserving order, expands `all` to all six `MODULE_NAMES`, and rejects unknown module names with `ConfigError`. The reserved value `core` is not a Module: it sets `corePreset` and leaves `modules` as they are, so `core` alone gives `{ modules: [], corePreset: true }`. **Breaking in 0.2.0:** `parseModules` used to return only the list of Modules, and `ItflowConfig` now requires `corePreset`.
 - **Safety policy (`SafetyPolicy`)**: `{ readOnly, allowExternalActions, allowDestructive }`. All three default to `false` (meaning Read + Tier 1 internal writes enabled; Tier 2 and Tier 3 disabled).
 - **Readable file types (`parseFileReadExtensions`)**: a comma-separated list that replaces the default, normalized to lowercase without a leading dot. `none` becomes an empty list, which turns reading off. Handlers get the list as `fileReadExtensions` on `ToolContext`.
 
@@ -140,7 +142,7 @@ ITFlow's list endpoints return every column, so a page of records would carry ev
 
 Every tool is declared with `defineTool({ name, title, description, module, tier, idempotent?, isAvailable?, inputSchema, handler })`:
 
-- `createItflowServer()` iterates `getToolsForModules(config.modules)` and skips any tool where `isTierEnabled(tool.tier, config.safety)` is `false`. A tool can also define `isAvailable(config)` to stay unregistered for another reason, as `itflow_read_file_content` does when reading is turned off.
+- `createItflowServer()` iterates `getToolsForModules(config.modules, config.corePreset)` and skips any tool where `isTierEnabled(tool.tier, config.safety)` is `false`. A tool can also define `isAvailable(config)` to stay unregistered for another reason, as `itflow_read_file_content` does when reading is turned off.
 - MCP `ToolAnnotations` are derived automatically from `tier` via `annotationsForTier()`:
   - `read`: `{ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }`
   - `write`: `{ readOnlyHint: false, destructiveHint: false, idempotentHint: idempotent ?? false, openWorldHint: false }`
@@ -148,12 +150,19 @@ Every tool is declared with `defineTool({ name, title, description, module, tier
   - `destructive`: `{ readOnlyHint: false, destructiveHint: true, idempotentHint: idempotent ?? true, openWorldHint: false }`
 - Tool responses return both `structuredContent` (typed JSON object) and a pretty-printed `text` content block for broad MCP client compatibility.
 
+### Core Preset (`src/modules/core-preset.ts`)
+
+For MCP clients that load every tool up front, `core` selects a small set of tools across Modules ([ADR-0001](adr/0001-granular-tools-with-module-profiles.md)). `getToolsForModules(modules, corePreset)` adds them to the tools of the Modules, each tool once. Safety tiers are applied afterwards, as for any other tool.
+
+- **Size**: at most 40 tools with every tier enabled. `test/core-preset.test.ts` fails if there are more, or if a name in the list has no tool.
+- **Changing it**: edit `CORE_PRESET_TOOL_NAMES`, `CORE_PRESET_SUMMARIES` in `src/instructions.ts`, and the table in the README. `buildInstructions()` says that the preset can neither Archive nor Delete, and a test fails if such a tool is added.
+
 ### Server Instructions (`src/instructions.ts`)
 
 `buildInstructions(config, registeredTools)` writes the MCP `instructions` sent when a client connects. MCP clients with tool search may load only these and the tool names at first, so they also tell the assistant when to search for our tools and which ones it would search for in vain.
 
-- **Order**: purpose, disabled safety tiers, Modules (enabled and not enabled), terms, workflows. MCP clients may cut the text off, so the most important parts come first.
-- **Length**: at most 4,096 characters, [Claude Code's cutoff](https://code.claude.com/docs/en/mcp). `test/instructions.test.ts` checks every combination of Modules and safety flags.
+- **Order**: purpose, disabled safety tiers, Modules (enabled, partly available through the Core Preset, and not enabled), terms, workflows. MCP clients may cut the text off, so the most important parts come first.
+- **Length**: at most 4,096 characters, [Claude Code's cutoff](https://code.claude.com/docs/en/mcp). `test/instructions.test.ts` checks every combination of Modules, `core`, and safety flags.
 - **Tool names**: workflows only name registered tools, checked by the same test.
 - **Privacy**: the text never contains the Instance URL or the API Key.
 

@@ -51,4 +51,4 @@ export {
   type CreateServerOptions,
 } from './server.js';
 
-export { getToolsForModules, MODULE_TOOLS } from './modules/index.js';
+export { CORE_PRESET_TOOL_NAMES, getToolsForModules, MODULE_TOOLS } from './modules/index.js';

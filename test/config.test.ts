@@ -37,18 +37,27 @@ describe('normalizeBaseUrl', () => {
 
 describe('parseModules', () => {
   it('defaults to clients,support,docs', () => {
-    expect(parseModules(undefined)).toEqual([...DEFAULT_MODULES]);
-    expect(parseModules('')).toEqual([...DEFAULT_MODULES]);
+    const byDefault = { modules: [...DEFAULT_MODULES], corePreset: false };
+    expect(parseModules(undefined)).toEqual(byDefault);
+    expect(parseModules('')).toEqual(byDefault);
   });
 
   it('parses deduplicated module lists and supports all', () => {
-    expect(parseModules('clients, support, clients')).toEqual(['clients', 'support']);
-    expect(parseModules('all')).toEqual([...MODULE_NAMES]);
-    expect(parseModules('clients,all')).toEqual([...MODULE_NAMES]);
+    expect(parseModules('clients, support, clients').modules).toEqual(['clients', 'support']);
+    expect(parseModules('all').modules).toEqual([...MODULE_NAMES]);
+    expect(parseModules('clients,all').modules).toEqual([...MODULE_NAMES]);
+  });
+
+  it('accepts core on its own and with Modules, without treating it as a Module', () => {
+    expect(parseModules('core')).toEqual({ modules: [], corePreset: true });
+    expect(parseModules('Core, billing,core')).toEqual({ modules: ['billing'], corePreset: true });
+    expect(MODULE_NAMES).not.toContain('core');
+    expect(CLI_HELP_TEXT).toMatch(/ITFLOW_MODULES .*\bcore\b/);
   });
 
   it('rejects unknown module names', () => {
     expect(() => parseModules('clients,credentials')).toThrow(ConfigError);
+    expect(() => parseModules('core,credentials')).toThrow(/Valid values: .*core/);
   });
 });
 
@@ -90,6 +99,7 @@ describe('parseConfig', () => {
       baseUrl: 'https://itflow.hyperneon.io',
       apiKey: 'secret-key-123',
       modules: ['clients', 'support', 'docs'],
+      corePreset: false,
       safety: {
         readOnly: false,
         allowExternalActions: false,
@@ -130,6 +140,7 @@ describe('parseConfig', () => {
       baseUrl: 'https://staging.hyperneon.io/itflow',
       apiKey: 'secret-key-123',
       modules: ['clients', 'support'],
+      corePreset: false,
       safety: {
         readOnly: false,
         allowExternalActions: true,

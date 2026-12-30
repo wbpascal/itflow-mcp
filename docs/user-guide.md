@@ -24,6 +24,7 @@ Because an ITFlow **API Key** inherits the full permissions of its linked **Agen
 | Helpdesk / Ticket triage | `clients,support` | Clients: Read (`1`), Support: Modify (`2`) | Default (Internal Notes enabled; Public Replies blocked) |
 | Helpdesk + Customer replies | `clients,support` | Clients: Read (`1`), Support: Modify (`2`) | `--allow-external-actions` |
 | IT Documentation / CMDB | `clients,docs` | Clients: Modify (`2`), Docs/Assets: Modify (`2`) | Default |
+| Everyday work in an MCP client that loads every tool up front | `core` | Clients/Support/Docs: Modify (`2`) | Default |
 | Full MSP Operations (default) | `clients,support,docs` | Clients/Support/Docs: Modify (`2`) | Default |
 | Billing & Contracts drafting | `clients,billing,contracts` | Clients: Read (`1`), Sales/Financial: Modify (`2`) | Default (Draft Invoices/Quotes; emailing blocked) |
 | Full Automation (with emails) | `all` | Modify (`2`) on active areas | `--allow-external-actions` |
@@ -104,6 +105,20 @@ Create `.cursor/mcp.json` or `.vscode/mcp.json` (do not commit real API Keys to 
   }
 }
 ```
+
+### MCP Clients That Load Every Tool Up Front
+
+Some MCP clients put the definitions of all tools into every request, and some refuse more than about 100 tools. The default profile is too large for them. Use the Core Preset instead, which has at most 40 tools for looking up Clients, working on Tickets, and documentation:
+
+```json
+"env": {
+  "ITFLOW_URL": "https://itflow.example.com",
+  "ITFLOW_API_KEY": "your-itflow-api-key",
+  "ITFLOW_MODULES": "core"
+}
+```
+
+Add a Module when you need all of it, for example `core,billing` (tools in both are registered once). The README lists [the tools in the preset and which MCP clients need it](../README.md#core-preset).
 
 ### Running Multiple Profiles Side-by-Side
 

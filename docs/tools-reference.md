@@ -3,6 +3,7 @@
 Complete catalog of all **318 MCP tools** exposed by `@wpascal/itflow-mcp`, organized by Module.
 
 - **Default Modules**: `clients,support,docs`
+- **Core Preset**: `core` selects a small set of these tools for MCP clients that load every tool up front. See [the list](../README.md#core-preset).
 - **Default Safety Policy**: Read + Tier 1 (`write`) enabled; Tier 2 (`external`) requires `--allow-external-actions`; Tier 3 (`destructive`) requires `--allow-destructive`; `--read-only` disables all write tiers.
 - **Excluded**: ITFlow Credential Vault (`credentials/`) is never exposed. Giving a Task Approval (`task_approvals/approve.php`) is not exposed either, because it would be recorded as the API Key Agent's own approval.
 

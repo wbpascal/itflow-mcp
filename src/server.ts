@@ -37,7 +37,7 @@ export function createItflowServer(options: CreateServerOptions): CreatedServer 
       userAgent: `itflow-mcp/${SERVER_VERSION}`,
     });
 
-  const candidateTools = options.tools ?? getToolsForModules(config.modules);
+  const candidateTools = options.tools ?? getToolsForModules(config.modules, config.corePreset);
   const registeredTools = candidateTools.filter(
     (tool) => isTierEnabled(tool.tier, config.safety) && tool.isAvailable?.(config) !== false,
   );
