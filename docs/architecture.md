@@ -59,7 +59,7 @@ Core design choices are documented in `docs/adr/`:
 │   ├── index.ts                  # Public library barrel exports
 │   ├── config.ts                 # Env + CLI flag parsing, URL & module normalization
 │   ├── client.ts                 # HTTP client, auth header, envelope normalization, error model
-│   ├── tooling.ts                # defineTool(), safety tier predicates, MCP annotations, shared Zod schemas
+│   ├── tooling.ts                # defineTool(), safety tier predicates, MCP annotations, shared Zod schemas, omitFields()
 │   ├── scan.ts                   # listNewestFirst(): newest-first order and filters ITFlow does not offer
 │   ├── instructions.ts           # buildInstructions(): MCP server instructions for the active config
 │   ├── server.ts                 # createItflowServer() factory wiring McpServer + tools
@@ -121,6 +121,20 @@ Some `read.php` endpoints only sort by ID ascending, report no total, and accept
 - **With `matches`**: `limit` and `offset` count matches. At most 2,000 records are read, not counting those read to find the last page. `scan_complete` is `false` when that cap stopped the scan before the requested page was full.
 - **`has_more`**: `true` whenever unread records remain, even if none of them turns out to match.
 - **Errors**: a failed request fails the whole call, so a partial result is never returned as if it were complete.
+
+### Fields Left Out of Lists (`omitFields()` in `src/tooling.ts`)
+
+ITFlow's list endpoints return every column, so a page of records would carry every full body ([ADR-0003](adr/0003-normalized-envelope-raw-record-fields.md)). `omitFields(result, fields)` removes large fields from the items of a `ListResult` and names them in `omitted_fields`. All other fields keep ITFlow's names and values.
+
+| Tool | Fields left out | Read them with |
+| --- | --- | --- |
+| `itflow_list_tickets` | `ticket_details` | `itflow_get_ticket` |
+| `itflow_list_documents` | `document_content`, `document_content_raw`, `document_markdown` | `itflow_get_document` |
+
+- **Breaking in 0.2.0:** both tools used to return these fields.
+- `omitted_fields` is the same on every call, even if the list is empty.
+- `ItflowClient.list()` still returns every field, and so do the `get` tools.
+- The tool description has to name the `get` tool that returns the body.
 
 ### Tool Registration & Safety Filtering (`src/tooling.ts`, `src/server.ts`)
 

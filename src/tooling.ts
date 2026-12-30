@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { ItflowConfig, ModuleName, SafetyPolicy } from './config.js';
-import { ItflowApiError, type ItflowClient } from './client.js';
+import { ItflowApiError, type ItflowClient, type ListResult } from './client.js';
 
 export type SafetyTier = 'read' | 'write' | 'external' | 'destructive';
 
@@ -132,6 +132,24 @@ export function formatToolError(error: unknown) {
         text: message,
       },
     ],
+  };
+}
+
+/**
+ * Leaves large fields out of a list and names them in `omitted_fields` (ADR-0003), so an
+ * assistant knows to fetch the record with the matching get tool.
+ */
+export function omitFields(
+  result: ListResult,
+  fields: readonly string[],
+): Record<string, unknown> {
+  const { items, ...envelope } = result;
+  return {
+    ...envelope,
+    omitted_fields: [...fields],
+    items: items.map((item) =>
+      Object.fromEntries(Object.entries(item).filter(([name]) => !fields.includes(name))),
+    ),
   };
 }
 

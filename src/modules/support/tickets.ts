@@ -3,6 +3,7 @@ import type { ItflowRecord } from '../../client.js';
 import { listNewestFirst, MAX_SCANNED_RECORDS } from '../../scan.js';
 import {
   defineTool,
+  omitFields,
   optionalClientIdSchema,
   optionalWriteClientIdSchema,
   paginationSchema,
@@ -100,12 +101,15 @@ function ticketMatcher(filters: TicketFilters): ((ticket: ItflowRecord) => boole
     (subject === undefined || String(ticket.ticket_subject ?? '').toLowerCase().includes(subject));
 }
 
+/** Left out of the list, because a page of full bodies would fill the assistant's context. */
+const BODY_FIELDS = ['ticket_details'];
+
 export const ticketTools: ToolDefinition[] = [
   defineTool({
     name: 'itflow_list_tickets',
     title: 'List Tickets',
     description:
-      `List ITFlow Tickets visible to the API Key Agent, newest first, optionally filtered by Client, state, assigned Agent and subject. limit and offset count matching Tickets. Filters other than client_id search at most the newest ${MAX_SCANNED_RECORDS.toLocaleString('en-US')} Tickets: if scan_complete is false, older ones were not searched and a higher offset will not reach them, so pass client_id to narrow the search.`,
+      `List ITFlow Tickets visible to the API Key Agent, newest first, optionally filtered by Client, state, assigned Agent and subject. limit and offset count matching Tickets. Filters other than client_id search at most the newest ${MAX_SCANNED_RECORDS.toLocaleString('en-US')} Tickets: if scan_complete is false, older ones were not searched and a higher offset will not reach them, so pass client_id to narrow the search. Leaves out the Ticket body (${BODY_FIELDS.join(', ')}): use itflow_get_ticket to read it.`,
     module: 'support',
     tier: 'read',
     inputSchema: {
@@ -127,13 +131,16 @@ export const ticketTools: ToolDefinition[] = [
       ...paginationSchema,
     },
     handler: async (args, { client }) =>
-      listNewestFirst(client, 'tickets/read.php', {
-        idField: 'ticket_id',
-        query: { client_id: args.client_id },
-        matches: ticketMatcher(args),
-        limit: args.limit,
-        offset: args.offset,
-      }),
+      omitFields(
+        await listNewestFirst(client, 'tickets/read.php', {
+          idField: 'ticket_id',
+          query: { client_id: args.client_id },
+          matches: ticketMatcher(args),
+          limit: args.limit,
+          offset: args.offset,
+        }),
+        BODY_FIELDS,
+      ),
   }),
 
   defineTool({

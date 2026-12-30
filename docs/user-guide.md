@@ -251,6 +251,10 @@ ITFlow cannot apply these filters itself, so the server searches the newest 2,00
 
 > **Breaking in 0.2.0:** `itflow_list_tickets` used to list the oldest Tickets first. Anything that pages through Tickets with `offset` now gets them in the opposite order.
 
+The list leaves out the Ticket body (`ticket_details`); `itflow_get_ticket` returns it. `itflow_list_documents` does the same with Document bodies, which `itflow_get_document` returns.
+
+> **Breaking in 0.2.0:** both lists used to include the bodies.
+
 ### IT Documentation & CMDB (`clients,docs`)
 
 - *"List all Services for Client 8 where `review_due` is true."*

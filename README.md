@@ -193,6 +193,8 @@ All tools return structured JSON (`structuredContent` + formatted text) with a n
 - **List tools**: `{ count, limit, offset, has_more, items }` (ITFlow's `"No resource ..."` empty-read response is normalized to `{ count: 0, ..., items: [] }`)
   - `itflow_list_tickets` lists newest first and can filter by state, assigned Agent, and subject. Filtered lists add `scan_complete`, which is `false` when the search stopped at its limit of 2,000 Tickets. See [Finding Tickets](docs/user-guide.md#finding-tickets)
   - **Breaking in 0.2.0:** `itflow_list_tickets` used to list the oldest Tickets first
+  - `itflow_list_tickets` leaves out `ticket_details`, and `itflow_list_documents` leaves out `document_content`, `document_content_raw`, and `document_markdown`. Both name these fields in `omitted_fields`. Use `itflow_get_ticket` or `itflow_get_document` to read the body
+  - **Breaking in 0.2.0:** both tools used to return these fields
 - **Get tools**: `{ item }` (returns MCP `isError: true` when not found)
 - **Create tools**: `{ insert_id, ...extraMetadata }` (preserves fields such as `ticket_reference`, `invoice_reference`, `url`)
 - **Update / action / delete tools**: `{ count, ...extraMetadata }` (preserves `message`, `items`, `emailed_to`, etc. when returned by ITFlow)

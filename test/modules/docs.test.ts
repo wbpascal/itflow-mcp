@@ -678,3 +678,36 @@ describe('rack tools', () => {
     expect(docsModuleTools.map((t) => t.name)).not.toContain('itflow_list_rack_units');
   });
 });
+
+describe('Document bodies', () => {
+  const metadata = {
+    document_id: 4,
+    document_name: 'Runbook',
+    document_description: 'Restart steps',
+    document_folder_id: '2',
+    document_archived_at: null,
+  };
+  const row = {
+    ...metadata,
+    document_content: '<h1>Runbook</h1>',
+    document_content_raw: 'Runbook',
+    document_markdown: '# Runbook',
+  };
+  const omitted = ['document_content', 'document_content_raw', 'document_markdown'];
+  const responder: Responder = () => ({ body: { success: 'True', count: 1, data: [row] } });
+
+  it('are left out of itflow_list_documents, and named', async () => {
+    const { call } = setup(responder);
+    expect(await call('itflow_list_documents', { limit: 10 })).toEqual({
+      count: 1, limit: 10, offset: 0, has_more: false, omitted_fields: omitted, items: [metadata],
+    });
+  });
+
+  it('are still returned by itflow_get_document, which the list description points to', async () => {
+    const { call } = setup(responder);
+    expect(await call('itflow_get_document', { document_id: 4 })).toEqual({ item: row });
+    const { description } = findTool('itflow_list_documents');
+    for (const field of omitted) expect(description).toContain(field);
+    expect(description).toContain('itflow_get_document');
+  });
+});

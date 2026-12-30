@@ -57,7 +57,7 @@ describe('itflow_list_tickets without filters', () => {
   it('returns an empty list when there are no Tickets', async () => {
     const itflow = itflowWith([]);
     expect(await itflow.call('itflow_list_tickets', {})).toEqual({
-      count: 0, limit: 50, offset: 0, has_more: false, items: [],
+      count: 0, limit: 50, offset: 0, has_more: false, omitted_fields: ['ticket_details'], items: [],
     });
     expect(itflow.requests).toHaveLength(1);
   });
@@ -230,4 +230,36 @@ it('itflow_list_tickets describes its order, the cap and how to narrow a scan', 
   expect(description).toMatch(/newest first/);
   expect(description).toMatch(/2,000/);
   expect(description).toMatch(/scan_complete.*client_id/);
+});
+
+describe('Ticket bodies', () => {
+  const row = ticket(1, {
+    ticket_details: '<p>Long body</p>',
+    ticket_priority: 'High',
+    ticket_billable: '1',
+    ticket_vendor_id: null,
+  });
+
+  it.each([{}, { state: 'open' }])('are left out of the list, and named, with arguments %o', async (args) => {
+    const result = await itflowWith([row]).call('itflow_list_tickets', args);
+    expect(result.omitted_fields).toEqual(['ticket_details']);
+    expect(result.items).toEqual([{
+      ticket_id: 1,
+      ticket_client_id: 1,
+      ticket_subject: 'Ticket 1',
+      ticket_assigned_to: 0,
+      ticket_resolved_at: null,
+      ticket_closed_at: null,
+      ticket_priority: 'High',
+      ticket_billable: '1',
+      ticket_vendor_id: null,
+    }]);
+  });
+
+  it('are still returned by itflow_get_ticket, which the list description points to', async () => {
+    const h = createHarness(ticketTools, () => found(row));
+    expect(await h.call('itflow_get_ticket', { ticket_id: 1 })).toEqual({ item: row });
+    const { description } = ticketTools.find((tool) => tool.name === 'itflow_list_tickets')!;
+    expect(description).toMatch(/ticket_details.*itflow_get_ticket/);
+  });
 });

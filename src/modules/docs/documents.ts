@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   defineTool,
+  omitFields,
   optionalClientIdSchema,
   paginationSchema,
   writeClientIdSchema,
@@ -27,12 +28,15 @@ const documentSharedFields = {
     .describe('Folder ID belonging to the Client, from itflow_list_folders (0 for the top level).'),
 };
 
+/** Left out of the list, because a page of full bodies would fill the assistant's context. */
+const BODY_FIELDS = ['document_content', 'document_content_raw', 'document_markdown'];
+
 export const documentTools: ToolDefinition[] = [
   defineTool({
     name: 'itflow_list_documents',
     title: 'List Documents',
     description:
-      'List active (non-archived) ITFlow Documents visible to the API Key Agent, optionally filtering by client_id, with limit/offset pagination.',
+      `List active (non-archived) ITFlow Documents visible to the API Key Agent, optionally filtering by client_id, with limit/offset pagination. Leaves out the Document body (${BODY_FIELDS.join(', ')}): use itflow_get_document to read it.`,
     module: 'docs',
     tier: 'read',
     inputSchema: {
@@ -40,11 +44,14 @@ export const documentTools: ToolDefinition[] = [
       ...paginationSchema,
     },
     handler: async (args, { client }) =>
-      client.list('documents/read.php', {
-        client_id: args.client_id,
-        limit: args.limit,
-        offset: args.offset,
-      }),
+      omitFields(
+        await client.list('documents/read.php', {
+          client_id: args.client_id,
+          limit: args.limit,
+          offset: args.offset,
+        }),
+        BODY_FIELDS,
+      ),
   }),
 
   defineTool({
