@@ -125,7 +125,7 @@ export const ticketTaskTools: ToolDefinition[] = [
     name: 'itflow_complete_ticket_task',
     title: 'Complete Ticket Task',
     description:
-      'Mark an ITFlow Ticket task done (reversible via itflow_reopen_ticket_task). Refused if it is already done, has a pending or declined approval, or its Ticket is closed; a resolved Ticket is allowed.',
+      'Mark an ITFlow Ticket task done. A done task can be reopened in ITFlow. Refused if it is already done, has a pending or declined approval, or its Ticket is closed; a resolved Ticket is allowed.',
     module: 'support',
     tier: 'write',
     idempotent: true,

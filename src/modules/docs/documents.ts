@@ -25,7 +25,9 @@ const documentSharedFields = {
     .int()
     .min(0)
     .optional()
-    .describe('Folder ID belonging to the Client, from itflow_list_folders (0 for the top level).'),
+    .describe(
+      'ID of a Folder of the Client, for example the document_folder_id of another Document (0 for the top level).',
+    ),
 };
 
 /** Left out of the list, because a page of full bodies would fill the assistant's context. */

@@ -155,7 +155,7 @@ Every tool is declared with `defineTool({ name, title, description, module, tier
 For MCP clients that load every tool up front, `core` selects a small set of tools across Modules ([ADR-0001](adr/0001-granular-tools-with-module-profiles.md)). `getToolsForModules(modules, corePreset)` adds them to the tools of the Modules, each tool once. Safety tiers are applied afterwards, as for any other tool.
 
 - **Size**: at most 40 tools with every tier enabled. `test/core-preset.test.ts` fails if there are more, or if a name in the list has no tool.
-- **Changing it**: edit `CORE_PRESET_TOOL_NAMES`, `CORE_PRESET_SUMMARIES` in `src/instructions.ts`, and the table in the README. `buildInstructions()` says that the preset can neither Archive nor Delete, and a test fails if such a tool is added.
+- **Changing it**: edit `CORE_PRESET_TOOL_NAMES`, `CORE_PRESET_SUMMARIES` in `src/instructions.ts`, and the table in the README. `buildInstructions()` says that the preset can neither Archive nor Delete, and a test fails if such a tool is added. Descriptions of tools in the preset may only name other tools in it, which is tested too.
 
 ### Server Instructions (`src/instructions.ts`)
 

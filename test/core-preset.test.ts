@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { parseConfig } from '../src/config.js';
 import { CORE_PRESET_TOOL_NAMES } from '../src/modules/index.js';
 import { createItflowServer } from '../src/server.js';
 
 const EVERY_TIER = ['--allow-external-actions', '--allow-destructive'];
 
-function toolNames(modules: string | undefined, ...flags: string[]): string[] {
+function registeredTools(modules: string | undefined, ...flags: string[]) {
   const parsed = parseConfig(
     { ITFLOW_URL: 'https://itflow.example.com', ITFLOW_API_KEY: 'key', ITFLOW_MODULES: modules },
     flags,
   );
   if (parsed.kind !== 'config') throw new Error('Expected a config');
-  return createItflowServer({ config: parsed.config }).registeredTools.map((tool) => tool.name);
+  return createItflowServer({ config: parsed.config }).registeredTools;
 }
+
+const toolNames = (...args: Parameters<typeof registeredTools>) =>
+  registeredTools(...args).map((tool) => tool.name);
 
 const sorted = (names: Iterable<string>) => [...names].sort();
 const union = (...lists: string[][]) => sorted(new Set(lists.flat()));
@@ -42,6 +46,17 @@ describe('Core Preset', () => {
   it('has no tool to Archive or Delete, as the server instructions say', () => {
     const names = toolNames('core', ...EVERY_TIER);
     expect(names.filter((name) => /_(archive|unarchive|delete)_/.test(name))).toEqual([]);
+  });
+
+  it('only mentions tools it has in descriptions and parameters', () => {
+    const tools = registeredTools('core', ...EVERY_TIER);
+    const names = tools.map((tool) => tool.name);
+    const dangling = tools.flatMap(({ name, description, inputSchema }) => {
+      const text = description + JSON.stringify(z.toJSONSchema(z.object(inputSchema)));
+      const mentioned = text.match(/itflow_\w+/g) ?? [];
+      return mentioned.filter((other) => !names.includes(other)).map((other) => `${name}: ${other}`);
+    });
+    expect(dangling).toEqual([]);
   });
 
   it('follows the safety tiers', () => {
