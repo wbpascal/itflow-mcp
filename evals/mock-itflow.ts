@@ -113,9 +113,10 @@ function classify(
   const external =
     {
       'ticket_replies/create.php': params.ticket_reply_type !== 'Internal',
-      // Sends no email, but does make the text readable by the Client.
+      // Sends no email, but does change what the Client can read.
       'ticket_replies/update.php':
-        params.ticket_reply_type === 'Public' && target?.ticket_reply_type !== 'Public',
+        merged.ticket_reply_type === 'Public' &&
+        (params.ticket_reply !== undefined || target?.ticket_reply_type !== 'Public'),
       'ticket_ccs/create.php': flag(params.ticket_cc_notify),
       'tickets/create.php': ![undefined, 0, 'agents'].includes(params.ticket_notify as never),
       'task_approvals/create.php': params.approval_scope === 'client',

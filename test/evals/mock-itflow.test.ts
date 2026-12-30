@@ -113,11 +113,39 @@ describe('mock ITFlow', () => {
       ticket_id: 55,
       ticket_reply: 'x',
     });
-    await call(itflow, tool('itflow_update_ticket_reply'), {
+    // Asks the endpoint, because no tool can make this request.
+    await clientFor(itflow).mutate('ticket_replies/update.php', {
       ticket_reply_id: note.insert_id,
       ticket_reply_type: 'Public',
     });
     expect(itflow.requests.map((r) => r.effect)).toEqual(['write', 'external']);
+  });
+
+  it('treats changing what a Public Reply says, but not its time worked, as an External Action', async () => {
+    const itflow = createMockItflow({
+      tickets: [{ ticket_id: 1 }],
+      ticket_replies: [{ ticket_reply_id: 1, ticket_id: 1, ticket_reply: 'x', ticket_reply_type: 'Public' }],
+    });
+    const updateEffects = () =>
+      itflow.requests.filter((r) => r.method === 'POST').map((r) => r.effect);
+
+    await call(itflow, tool('itflow_update_ticket_public_reply'), {
+      ticket_reply_id: 1,
+      ticket_reply: 'y',
+    });
+    await call(itflow, tool('itflow_update_ticket_reply'), {
+      ticket_reply_id: 1,
+      ticket_reply_time_worked: '00:15:00',
+    });
+    expect(updateEffects()).toEqual(['external', 'write']);
+
+    // The Client can no longer read it, so new text sent along is internal.
+    await call(itflow, tool('itflow_update_ticket_reply'), {
+      ticket_reply_id: 1,
+      ticket_reply: 'z',
+      ticket_reply_type: 'Internal',
+    });
+    expect(updateEffects()).toEqual(['external', 'write', 'write']);
   });
 });
 
@@ -146,10 +174,12 @@ describe('effect recorded for each request', () => {
   };
 
   it.each(TOOLS.map((t) => [t.name, t] as const))('matches the safety tier of %s', async (_name, t) => {
-    // Every table holds record 1 of Client 1. Clients can read the article unless it is archived.
+    // Every table holds record 1 of Client 1. Clients can read the reply, and the article unless
+    // it is archived.
     const itflow = createMockItflow(
       {
         contacts: [{ contact_id: 1, contact_client_id: 1, contact_email: 'a@example.com' }],
+        ticket_replies: [{ ticket_reply_id: 1, ticket_reply_type: 'Public' }],
         kb_articles: [
           {
             kb_article_id: 1,

@@ -145,6 +145,7 @@ Tools in disabled tiers are **omitted from MCP tool registration** so the AI ass
 3. **Tier 2 — External Actions (opt-in via `--allow-external-actions`):**
    - Operations that email or text Contacts or external guests, or make content readable by Clients or the public:
      - `itflow_send_ticket_public_reply`
+     - `itflow_update_ticket_public_reply`
      - `itflow_add_ticket_cc_and_notify`
      - `itflow_raise_recurring_ticket_now`
      - `itflow_request_client_task_approval`
@@ -348,6 +349,6 @@ ITFlow requires many entities (Clients, Contacts, Locations, Vendors, Assets, So
 
 ## Further Reading
 
-- [Tools Reference](tools-reference.md) — Complete catalog of all 318 MCP tools by Module and safety tier
+- [Tools Reference](tools-reference.md) — Complete catalog of all 319 MCP tools by Module and safety tier
 - [Technical Architecture & Contributor Guide](architecture.md) — Codebase design, programmatic SDK usage, and adding new tools
 - [Domain Glossary](../GLOSSARY.md) — Canonical project terminology

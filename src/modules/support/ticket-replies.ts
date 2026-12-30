@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ItflowClient } from '../../client.js';
 import {
   defineTool,
   optionalClientIdSchema,
@@ -13,6 +14,19 @@ const timeWorkedSchema = z
   .regex(/^\d{1,3}:[0-5]\d:[0-5]\d$/, 'Expected HH:MM:SS format (e.g. 00:15:00)')
   .optional()
   .describe('Time worked on this reply in HH:MM:SS format (default 00:00:00).');
+
+/** The reply's type as ITFlow has it now: Internal, Public or Client. */
+async function readReplyType(
+  client: ItflowClient,
+  args: { ticket_reply_id: number; client_id?: number },
+): Promise<unknown> {
+  const { item } = await client.get(
+    'ticket_replies/read.php',
+    { ticket_reply_id: args.ticket_reply_id, client_id: args.client_id },
+    'Ticket reply',
+  );
+  return item.ticket_reply_type;
+}
 
 export const ticketReplyTools: ToolDefinition[] = [
   defineTool({
@@ -147,7 +161,7 @@ export const ticketReplyTools: ToolDefinition[] = [
     name: 'itflow_update_ticket_reply',
     title: 'Update Ticket Reply',
     description:
-      'Edit an Agent Internal Note or Public Reply (Client-authored replies cannot be edited). Changing ticket_reply_type does not send email.',
+      'Edit an Internal Note, turn a Public Reply into an Internal Note (ticket_reply_type "Internal"), or change the time worked on either. Omitted fields keep their current values. Refused when it would change the text of a Public Reply: use itflow_update_ticket_public_reply for that. An Internal Note cannot be made public, and Client-authored replies cannot be edited.',
     module: 'support',
     tier: 'write',
     idempotent: true,
@@ -156,19 +170,61 @@ export const ticketReplyTools: ToolDefinition[] = [
       client_id: optionalWriteClientIdSchema,
       ticket_reply: z.string().min(1).optional().describe('Updated reply text (plain text or HTML).'),
       ticket_reply_type: z
-        .enum(['Internal', 'Public'])
+        .enum(['Internal'])
         .optional()
-        .describe('Change visibility between Internal and Public (does not trigger email).'),
+        .describe('"Internal" hides a Public Reply from the Client by making it an Internal Note.'),
       ticket_reply_time_worked: timeWorkedSchema,
     },
-    handler: async (args, { client }) =>
-      client.mutate('ticket_replies/update.php', {
+    handler: async (args, { client }) => {
+      if (args.ticket_reply !== undefined && args.ticket_reply_type !== 'Internal') {
+        const type = await readReplyType(client, args);
+        if (type !== 'Internal') {
+          throw new Error(
+            `Nothing was changed: this is not an Internal Note (ticket_reply_type is "${String(type)}"). To edit the text of a Public Reply, use itflow_update_ticket_public_reply, an External Action, instead. Client-authored replies cannot be edited.`,
+          );
+        }
+      }
+      return client.mutate('ticket_replies/update.php', {
         ticket_reply_id: args.ticket_reply_id,
         client_id: args.client_id ?? 0,
         ticket_reply: args.ticket_reply,
         ticket_reply_type: args.ticket_reply_type,
         ticket_reply_time_worked: args.ticket_reply_time_worked,
-      }),
+      });
+    },
+  }),
+
+  defineTool({
+    name: 'itflow_update_ticket_public_reply',
+    title: 'Update Ticket Public Reply',
+    description:
+      'External Action: Edit the text of an existing Public Reply. The Client can read the new text in the client portal straight away, but no email is sent. Refused for Internal Notes, which cannot be made public: use itflow_send_ticket_public_reply to tell the Contact something new.',
+    module: 'support',
+    tier: 'external',
+    idempotent: true,
+    inputSchema: {
+      ticket_reply_id: z.number().int().min(1).describe('ID of the Public Reply to edit.'),
+      client_id: optionalWriteClientIdSchema,
+      ticket_reply: z
+        .string()
+        .min(1)
+        .describe('Updated Public Reply text that the Client can read (plain text or HTML).'),
+      ticket_reply_time_worked: timeWorkedSchema,
+    },
+    handler: async (args, { client }) => {
+      const type = await readReplyType(client, args);
+      if (type !== 'Public') {
+        throw new Error(
+          `Nothing was changed: this is not a Public Reply (ticket_reply_type is "${String(type)}"). Use itflow_update_ticket_reply to edit an Internal Note. Client-authored replies cannot be edited.`,
+        );
+      }
+      return client.mutate('ticket_replies/update.php', {
+        ticket_reply_id: args.ticket_reply_id,
+        client_id: args.client_id ?? 0,
+        ticket_reply: args.ticket_reply,
+        ticket_reply_time_worked: args.ticket_reply_time_worked,
+      });
+    },
   }),
 
   defineTool({

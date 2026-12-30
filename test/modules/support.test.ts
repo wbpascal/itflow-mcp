@@ -233,7 +233,7 @@ describe('support module tools', () => {
     const ctx = ctxFor(client);
     const last = () => requests[requests.length - 1]!;
 
-    expect(supportModuleTools.length).toBe(45);
+    expect(supportModuleTools.length).toBe(46);
     expect(findTool('itflow_create_recurring_ticket').tier).toBe('write');
     expect(findTool('itflow_raise_recurring_ticket_now').tier).toBe('external');
     expect(findTool('itflow_delete_recurring_ticket').tier).toBe('destructive');

@@ -15,7 +15,7 @@ flowchart LR
     Config["src/config.ts\nparseConfig()"]
     Server["src/server.ts\ncreateItflowServer()"]
     Filter["Safety Tier & Module Filter\nisTierEnabled() + getToolsForModules()"]
-    Tools["src/modules/*\n318 Granular ToolDefinitions"]
+    Tools["src/modules/*\n319 Granular ToolDefinitions"]
     HTTP["src/client.ts\nItflowClient (fetch + X-API-Key)"]
     ITFlow["Self-Hosted ITFlow Instance\n/api/v1/**/*.php"]
 
@@ -49,7 +49,7 @@ Core design choices are documented in `docs/adr/`:
 │   ├── agents/                   # Agent workflow conventions
 │   ├── agent-eval.md             # How to run the agent eval and read its results
 │   ├── architecture.md           # This document
-│   ├── tools-reference.md        # Complete catalog of all 318 tools
+│   ├── tools-reference.md        # Complete catalog of all 319 tools
 │   └── user-guide.md             # End-user setup & troubleshooting guide
 ├── evals/                        # Agent eval for tool selection, run by hand against a mock ITFlow
 ├── scripts/
@@ -67,7 +67,7 @@ Core design choices are documented in `docs/adr/`:
 │       ├── index.ts              # MODULE_TOOLS registry & getToolsForModules()
 │       ├── core-preset.ts        # CORE_PRESET_TOOL_NAMES: the tools selected by `core`
 │       ├── clients/              # Clients, Contacts, Contact Notes, Portal Invites, Locations, Vendors, Vendor Contacts (42 tools)
-│       ├── support/              # Tickets, Ticket Tasks, Task Approvals, Recurring Tickets, Ticket Replies, Ticket CCs, Projects (45 tools)
+│       ├── support/              # Tickets, Ticket Tasks, Task Approvals, Recurring Tickets, Ticket Replies, Ticket CCs, Projects (46 tools)
 │       ├── docs/                 # Assets, Asset Notes, Asset Interfaces, Software, Software Keys, Domains, Certificates, Networks, Network IPs, Racks, Services, Documents, Files, Folders, Knowledge Base Articles (103 tools)
 │       ├── billing/              # Invoices, Recurring Invoices, Quotes, Payments, Products, Taxes, Expenses, Recurring Expenses, Revenues, Transfers, Accounts (86 tools)
 │       ├── contracts/            # Contracts, Contract Prepaid Hours (16 tools)
@@ -187,6 +187,7 @@ Whenever an ITFlow PHP endpoint conditionally sends external emails or SMS (or d
 | ITFlow Endpoint | Tier 1 (`write`) Tool | Hardcoded Safe Payload | Tier 2 (`external`) Tool |
 | --- | --- | --- | --- |
 | `ticket_replies/create.php` | `itflow_add_ticket_internal_note` | `ticket_reply_type: 'Internal'` | `itflow_send_ticket_public_reply` (`'Public'`) |
+| `ticket_replies/update.php` | `itflow_update_ticket_reply` | Accepts only `ticket_reply_type: 'Internal'`; otherwise reads first and refuses new text unless the reply is an Internal Note | `itflow_update_ticket_public_reply` (reads first; refuses anything but a Public Reply) |
 | `ticket_ccs/create.php` | `itflow_add_ticket_cc` | `ticket_cc_notify: 0` | `itflow_add_ticket_cc_and_notify` (`1`) |
 | `task_approvals/create.php` | `itflow_request_internal_task_approval` | `approval_scope: 'internal'` | `itflow_request_client_task_approval` (`'client'`) |
 | `kb_articles/create.php` | `itflow_create_kb_article` | `kb_article_visibility: 'agents'` | _(none; publish afterwards)_ |
@@ -200,6 +201,8 @@ Whenever an ITFlow PHP endpoint conditionally sends external emails or SMS (or d
 > Note: `payments/create.php` in ITFlow emails a payment receipt **by default** if `email_receipt` is omitted and SMTP is configured. Explicitly sending `email_receipt: 0` in Tier 1 prevents unintended customer emails.
 
 **Read-before-write guard.** Whether a Knowledge Base Article edit is external depends on the article, not on the request. An article is *client-visible* when it is published, not archived, and its visibility is `clients` or `public`. The Tier 1 update and unarchive tools therefore read the article first and send no write if the result would be client-visible, or if the read fails. Known gap: ITFlow has no conditional write, so if someone publishes the article between the two calls, a Tier 1 edit can still go live.
+
+Ticket reply edits work the same way: whether new text is external depends on the reply's current type. Both update tools read it before they change text, unless the same request makes the reply an Internal Note, and neither can make an Internal Note public. The same gap applies if someone changes the type between the two calls.
 
 ### File Content (`src/modules/docs/file-content.ts`, `pdf-text.ts`)
 

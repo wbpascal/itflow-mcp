@@ -1,6 +1,6 @@
 # Tools Reference
 
-Complete catalog of all **318 MCP tools** exposed by `@wpascal/itflow-mcp`, organized by Module.
+Complete catalog of all **319 MCP tools** exposed by `@wpascal/itflow-mcp`, organized by Module.
 
 - **Default Modules**: `clients,support,docs`
 - **Core Preset**: `core` selects a small set of these tools for MCP clients that load every tool up front. See [the list](../README.md#core-preset).
@@ -10,7 +10,7 @@ Complete catalog of all **318 MCP tools** exposed by `@wpascal/itflow-mcp`, orga
 ## Jump to Module
 
 - [Clients Module (`clients`)](#clients-module-clients) (42 tools)
-- [Support Module (`support`)](#support-module-support) (45 tools)
+- [Support Module (`support`)](#support-module-support) (46 tools)
 - [IT Documentation Module (`docs`)](#it-documentation-module-docs) (103 tools)
 - [Billing Module (`billing`)](#billing-module-billing) (86 tools)
 - [Contracts Module (`contracts`)](#contracts-module-contracts) (16 tools)
@@ -94,7 +94,8 @@ Helpdesk & delivery: Tickets, Ticket Tasks (+ Task Approvals), Recurring Tickets
 | `itflow_get_ticket_reply` | Read | `GET ticket_replies/read.php` | Fetch a single Ticket reply or Internal Note by ticket_reply_id. |
 | `itflow_add_ticket_internal_note` | Tier 1 (`write`) | `POST ticket_replies/create.php` | Add a staff-only Internal Note to an open ITFlow Ticket. Never emails the Contact or CCs. |
 | `itflow_send_ticket_public_reply` | Tier 2 (`external`) | `POST ticket_replies/create.php` | External Action: Post a Public Reply to an open ITFlow Ticket, emailing the Contact and CCs and counting toward first-response SLA. |
-| `itflow_update_ticket_reply` | Tier 1 (`write`) | `POST ticket_replies/update.php` | Edit an Agent Internal Note or Public Reply (Client-authored replies cannot be edited). Changing ticket_reply_type does not send email. |
+| `itflow_update_ticket_reply` | Tier 1 (`write`) | `POST ticket_replies/update.php` | Edit an Internal Note, turn a Public Reply into an Internal Note (ticket_reply_type "Internal"), or change the time worked on either. Omitted fields keep their current values. Refused when it would change the text of a Public Reply: use itflow_update_ticket_public_reply for that. An Internal Note cannot be made public, and Client-authored replies cannot be edited. **Breaking in 0.2.0:** it used to accept `ticket_reply_type` `Public` and to edit the text of Public Replies. |
+| `itflow_update_ticket_public_reply` | Tier 2 (`external`) | `POST ticket_replies/update.php` | External Action: Edit the text of an existing Public Reply. The Client can read the new text in the client portal straight away, but no email is sent. Refused for Internal Notes, which cannot be made public: use itflow_send_ticket_public_reply to tell the Contact something new. |
 | `itflow_archive_ticket_reply` | Tier 1 (`write`) | `POST ticket_replies/archive.php` | Archive a Ticket reply or Internal Note so it is hidden from the Ticket thread. |
 | `itflow_list_ticket_ccs` | Read | `GET ticket_ccs/read.php` | List all CC email addresses attached to a specific ITFlow Ticket. |
 | `itflow_add_ticket_cc` | Tier 1 (`write`) | `POST ticket_ccs/create.php` | Add one or more CC email addresses to an open ITFlow Ticket without immediately emailing them. |

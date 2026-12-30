@@ -64,6 +64,7 @@ describe('createItflowServer safety tiers and module profiles', () => {
 
       // Tier 2 External Actions hidden by default
       expect(names.has('itflow_send_ticket_public_reply')).toBe(false);
+      expect(names.has('itflow_update_ticket_public_reply')).toBe(false);
       expect(names.has('itflow_add_ticket_cc_and_notify')).toBe(false);
 
       // Tier 3 Destructive deletes hidden by default
@@ -126,6 +127,7 @@ describe('createItflowServer safety tiers and module profiles', () => {
       const deleteTicket = tools.find((t) => t.name === 'itflow_delete_ticket');
 
       expect(publicReply).toBeDefined();
+      expect(tools.some((t) => t.name === 'itflow_update_ticket_public_reply')).toBe(true);
       expect(publicReply?.annotations?.openWorldHint).toBe(true);
       expect(publicReply?.annotations?.destructiveHint).toBe(false);
 

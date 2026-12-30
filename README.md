@@ -126,12 +126,12 @@ To keep active tool count bounded for LLM tool-calling reliability, `@wpascal/it
 | Module | Resources Covered | Read | Tier 1 Write | Tier 2 External | Tier 3 Delete | Total |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `clients` | Clients, Contacts, Contact Notes, Portal Invites, Locations, Vendors, Vendor Contacts | 13 | 22 | 1 | 6 | 42 |
-| `support` | Tickets, Ticket Tasks, Task Approvals, Recurring Tickets, Ticket Replies (Internal Notes / Public Replies), Ticket CCs, Projects | 11 | 25 | 4 | 5 | 45 |
+| `support` | Tickets, Ticket Tasks, Task Approvals, Recurring Tickets, Ticket Replies (Internal Notes / Public Replies), Ticket CCs, Projects | 11 | 25 | 5 | 5 | 46 |
 | `docs` | Assets, Asset Notes, Asset Interfaces, Software, Software Keys, Domains, Certificates, Networks, Network IPs, Racks & Rack Units, Services, Documents, Files (+ content), Folders, Knowledge Base Articles | 30 | 55 | 2 | 16 | 103 |
 | `billing` | Invoices & Items, Recurring Invoices & Items, Quotes & Items, Payments, Products, Taxes, Expenses, Recurring Expenses, Revenues, Transfers, Accounts | 28 | 40 | 5 | 13 | 86 |
 | `contracts` | Contracts (lifecycle, recurring links, signing, hour draws), Prepaid Hours Blocks | 2 | 11 | 1 | 2 | 16 |
 | `ops` | Calendars, Calendar Events, Trips, Tags, Categories, Roles, Agents & Agent Time | 15 | 6 | 2 | 3 | 26 |
-| **`all`** | All six Modules | **99** | **159** | **15** | **45** | **318** |
+| **`all`** | All six Modules | **99** | **159** | **16** | **45** | **319** |
 
 > **Excluded by design:** ITFlow's **Credential Vault** (`credentials/`) requires a separate decryption password and is intentionally not exposed. **Giving a Task Approval** (`task_approvals/approve.php`) is not exposed either: ITFlow would record it as the API Key's Agent approving, so an assistant could request an approval and then approve it itself.
 
@@ -189,6 +189,7 @@ Because an ITFlow API Key inherits the full permissions of its linked Agent, `@w
 ITFlow endpoints that can optionally send external emails or publish content are split so an LLM cannot trigger an External Action via a parameter slip:
 
 - **Tickets**: `itflow_add_ticket_internal_note` (Tier 1, always `Internal`) vs `itflow_send_ticket_public_reply` (Tier 2, `Public`)
+- **Ticket Reply edits**: `itflow_update_ticket_reply` (Tier 1, refused when it would change the text of a Public Reply) vs `itflow_update_ticket_public_reply` (Tier 2, edits a Public Reply). No tool makes an existing Internal Note public.
 - **Ticket CCs**: `itflow_add_ticket_cc` (Tier 1, `ticket_cc_notify=0`) vs `itflow_add_ticket_cc_and_notify` (Tier 2, `ticket_cc_notify=1`)
 - **Task Approvals**: `itflow_request_internal_task_approval` (Tier 1, asks Agents) vs `itflow_request_client_task_approval` (Tier 2, emails Contacts)
 - **Knowledge Base Articles**: `itflow_update_kb_article` / `itflow_unarchive_kb_article` (Tier 1, refused when Clients or the public could read the result) vs `itflow_publish_kb_article` / `itflow_unarchive_published_kb_article` (Tier 2)
@@ -239,7 +240,7 @@ All tools return structured JSON (`structuredContent` + formatted text) with a n
 ## Documentation
 
 - **[User Guide](docs/user-guide.md)** — Least-privilege ITFlow Role setup, MCP client profiles, example prompts, and troubleshooting
-- **[Tools Reference](docs/tools-reference.md)** — Complete catalog of all 318 MCP tools by Module, safety tier, and ITFlow endpoint
+- **[Tools Reference](docs/tools-reference.md)** — Complete catalog of all 319 MCP tools by Module, safety tier, and ITFlow endpoint
 - **[Technical Architecture & Contributor Guide](docs/architecture.md)** — System architecture, envelope normalization, programmatic SDK usage, and adding new tools
 - **[Agent Eval](docs/agent-eval.md)** — Checking whether an agent picks the right tools, and reading the results
 - **[Domain Glossary](GLOSSARY.md)** & **[Architecture Decision Records](docs/adr/)** — Canonical vocabulary and design decisions
