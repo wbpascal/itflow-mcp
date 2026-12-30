@@ -117,7 +117,7 @@ Some `read.php` endpoints only sort by ID ascending, report no total, and accept
 
 - **Finding the end**: it reads the first page of 200. If that is not full, it holds everything and no other request is needed. Otherwise one-record probes at multiples of 200 find the last page, first doubling the page number, then by binary search.
 - **Reading backwards**: from the last page towards the first, until `limit` is filled. Records are deduplicated by ID, because a Delete during the scan moves later records to lower offsets.
-- **Without `matches`**: `offset` jumps straight to the right place, and there is no cap, so paging reaches every record.
+- **Without `matches`**: `offset` jumps straight to the right place, and there is no cap, so paging reaches every record. Known gap: if older records are deleted between the requests of one such call, that page shifts by as many records.
 - **With `matches`**: `limit` and `offset` count matches. At most 2,000 records are read, not counting those read to find the last page. `scan_complete` is `false` when that cap stopped the scan before the requested page was full.
 - **`has_more`**: `true` whenever unread records remain, even if none of them turns out to match.
 - **Errors**: a failed request fails the whole call, so a partial result is never returned as if it were complete.

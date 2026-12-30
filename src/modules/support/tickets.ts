@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ItflowRecord } from '../../client.js';
-import { listNewestFirst } from '../../scan.js';
+import { listNewestFirst, MAX_SCANNED_RECORDS } from '../../scan.js';
 import {
   defineTool,
   optionalClientIdSchema,
@@ -72,7 +72,8 @@ const ticketSharedFields = {
     .describe('Contact IDs the Ticket is about (never emailed; replaces existing list when sent).'),
 };
 
-type TicketState = 'open' | 'resolved' | 'closed';
+const ticketStateSchema = z.enum(['open', 'resolved', 'closed']);
+type TicketState = z.infer<typeof ticketStateSchema>;
 
 interface TicketFilters {
   state?: TicketState;
@@ -104,13 +105,12 @@ export const ticketTools: ToolDefinition[] = [
     name: 'itflow_list_tickets',
     title: 'List Tickets',
     description:
-      'List ITFlow Tickets visible to the API Key Agent, newest first, optionally filtered by Client, state, assigned Agent and subject. limit and offset count matching Tickets. Filters other than client_id search at most the newest 2,000 Tickets: if scan_complete is false, older ones were not searched and a higher offset will not reach them, so pass client_id to narrow the search.',
+      `List ITFlow Tickets visible to the API Key Agent, newest first, optionally filtered by Client, state, assigned Agent and subject. limit and offset count matching Tickets. Filters other than client_id search at most the newest ${MAX_SCANNED_RECORDS.toLocaleString('en-US')} Tickets: if scan_complete is false, older ones were not searched and a higher offset will not reach them, so pass client_id to narrow the search.`,
     module: 'support',
     tier: 'read',
     inputSchema: {
       client_id: optionalClientIdSchema,
-      state: z
-        .enum(['open', 'resolved', 'closed'])
+      state: ticketStateSchema
         .optional()
         .describe('Only Tickets in this state. "open" is every Ticket neither resolved nor closed.'),
       ticket_assigned_to: z

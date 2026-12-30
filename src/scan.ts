@@ -4,7 +4,7 @@ import type { ItflowClient, ItflowRecord, ListResult, QueryParams } from './clie
 const PAGE_SIZE = 200;
 
 /** The most records one filtered call reads, not counting those read to find the last page. */
-const MAX_SCANNED_RECORDS = 2000;
+export const MAX_SCANNED_RECORDS = 2000;
 
 interface NewestFirstOptions {
   /** Column with the record ID, such as "ticket_id". */
