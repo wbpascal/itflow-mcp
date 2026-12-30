@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { describeScan, listOldestFirst } from '../../scan.js';
 import {
   defineTool,
   optionalClientIdSchema,
@@ -40,16 +41,25 @@ export const projectTools: ToolDefinition[] = [
     name: 'itflow_list_projects',
     title: 'List Projects',
     description:
-      'List ITFlow Projects (open, completed, and archived), optionally filtered by client_id (use 0 for internal Projects).',
+      `List ITFlow Projects (open, completed, and archived), oldest first, optionally filtered by Client (client_id 0 for internal Projects) and state. ${describeScan('Projects', 'oldest')}`,
     module: 'support',
     tier: 'read',
     inputSchema: {
       client_id: optionalClientIdSchema,
+      state: z
+        .enum(['open', 'completed'])
+        .optional()
+        .describe(
+          'Only Projects in this state. Archived Projects are included; they have project_archived_at set.',
+        ),
       ...paginationSchema,
     },
     handler: async (args, { client }) =>
-      client.list('projects/read.php', {
-        client_id: args.client_id,
+      listOldestFirst(client, 'projects/read.php', {
+        query: { client_id: args.client_id },
+        matches:
+          args.state &&
+          ((project) => Boolean(project.project_completed_at) === (args.state === 'completed')),
         limit: args.limit,
         offset: args.offset,
       }),

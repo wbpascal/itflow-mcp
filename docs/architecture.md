@@ -60,7 +60,7 @@ Core design choices are documented in `docs/adr/`:
 │   ├── config.ts                 # Env + CLI flag parsing, URL & module normalization
 │   ├── client.ts                 # HTTP client, auth header, envelope normalization, error model
 │   ├── tooling.ts                # defineTool(), safety tier predicates, MCP annotations, shared Zod schemas, omitFields()
-│   ├── scan.ts                   # listNewestFirst(): newest-first order and filters ITFlow does not offer
+│   ├── scan.ts                   # listNewestFirst(), listOldestFirst(): newest-first order and filters ITFlow does not offer
 │   ├── instructions.ts           # buildInstructions(): MCP server instructions for the active config
 │   ├── server.ts                 # createItflowServer() factory wiring McpServer + tools
 │   └── modules/
@@ -75,6 +75,7 @@ Core design choices are documented in `docs/adr/`:
 └── test/
     ├── helpers/mock-fetch.ts     # In-memory fetch mock recording method, URL, headers, and JSON body
     ├── helpers/module-harness.ts # Calls tools through their input schema against the fetch mock
+    ├── helpers/list-harness.ts   # A fake ITFlow list endpoint, for list order and filter tests
     ├── helpers/make-pdf.ts       # Builds small PDFs for the file content tests
     ├── config.test.ts            # CLI/env parsing & validation tests
     ├── client.test.ts            # Envelope normalization, auth header, and error redaction tests
@@ -113,16 +114,29 @@ Core design choices are documented in `docs/adr/`:
   - `download(endpoint, query, maxBytes)` -> `GET` returning raw bytes, for `files/download.php`. It stops reading once `maxBytes` is exceeded (`too_large`). Only `application/octet-stream` counts as a file, so a JSON failure or a proxy's login page becomes an `ItflowApiError` and is never returned as content.
 - **Error taxonomy (`ItflowApiError`)**: classifies failures into `http`, `api`, `not_found`, `network`, `parse`, or `too_large`, converted into `{ isError: true, content: [...] }` by `formatToolError()`.
 
-### Newest-First Lists & Filters (`src/scan.ts`)
+### List Order & Filters (`src/scan.ts`)
 
-Some `read.php` endpoints only sort by ID ascending, report no total, and accept no filter beyond the Client ([ADR-0004](adr/0004-filter-lists-inside-the-server.md)). `listNewestFirst(client, endpoint, { idField, query, matches, limit, offset })` makes up for that. `itflow_list_tickets` uses it (**breaking in 0.2.0:** the tool used to list oldest first).
+Some `read.php` endpoints only sort by ID ascending, report no total, and accept no filter beyond the Client ([ADR-0004](adr/0004-filter-lists-inside-the-server.md)). Two functions make up for that:
+
+| Function | Used by |
+| --- | --- |
+| `listNewestFirst(client, endpoint, { idField, query, matches, limit, offset })` | `itflow_list_tickets`, `itflow_list_invoices`, `itflow_list_quotes` |
+| `listOldestFirst(client, endpoint, { query, matches, limit, offset })` | `itflow_list_documents`, `itflow_list_projects` |
+
+**Breaking in 0.2.0:** the Ticket, Invoice and Quote lists used to be oldest first.
+
+`listNewestFirst()` works like this:
 
 - **Finding the end**: it reads the first page of 200. If that is not full, it holds everything and no other request is needed. Otherwise one-record probes at multiples of 200 find the last page, first doubling the page number, then by binary search.
 - **Reading backwards**: from the last page towards the first, until `limit` is filled. Records are deduplicated by ID, because a Delete during the scan moves later records to lower offsets.
 - **Without `matches`**: `offset` jumps straight to the right place, and there is no cap, so paging reaches every record. Known gap: if older records are deleted between the requests of one such call, that page shifts by as many records.
-- **With `matches`**: `limit` and `offset` count matches. At most 2,000 records are read, not counting those read to find the last page. `scan_complete` is `false` when that cap stopped the scan before the requested page was full.
+- **With `matches`**: `limit` and `offset` count matches. At most 2,000 records are read, not counting those read to find the end. `scan_complete` is `false` when that cap stopped the scan before the requested page was full.
 - **`has_more`**: `true` whenever unread records remain, even if none of them turns out to match.
 - **Errors**: a failed request fails the whole call, so a partial result is never returned as if it were complete.
+
+`listOldestFirst()` keeps ITFlow's order, so it does not have to find the last page. Without `matches` it is a single ordinary list request. With `matches` it reads forwards from the oldest record, with the same cap, `scan_complete`, `has_more` and error handling. If it stops after a full page without a further match, a one-record probe checks whether any records are left. Known gap: if records already read are deleted or archived during the scan, later ones move to lower offsets, and as many can be missed ([ADR-0004](adr/0004-filter-lists-inside-the-server.md)).
+
+`describeScan()` writes the sentences about the cap for the tool descriptions.
 
 ### Fields Left Out of Lists (`omitFields()` in `src/tooling.ts`)
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ticketTools } from '../../src/modules/support/tickets.js';
-import { createHarness, found, noResource } from '../helpers/module-harness.js';
+import { listHarness } from '../helpers/list-harness.js';
+import { createHarness, found } from '../helpers/module-harness.js';
 
 type Ticket = Record<string, unknown> & { ticket_id: number };
 
@@ -18,37 +19,8 @@ const ticket = (id: number, fields: Record<string, unknown> = {}): Ticket => ({
 const tickets = (n: number, fields: (id: number) => Record<string, unknown> = () => ({})) =>
   Array.from({ length: n }, (_, i) => ticket(i + 1, fields(i + 1)));
 
-/** An ITFlow that lists like tickets/read.php: by ID ascending, filtered by Client only. */
-function itflowWith(rows: Ticket[], beforeRequest: (n: number, offset: number) => void = () => {}) {
-  let served = 0;
-  const h = createHarness(ticketTools, (req) => {
-    const query = req.parsedUrl.searchParams;
-    const offset = Number(query.get('offset'));
-    beforeRequest(++served, offset);
-    const clientId = Number(query.get('client_id') ?? 0);
-    const page = rows
-      .filter((row) => !clientId || row.ticket_client_id === clientId)
-      .slice(offset, offset + Number(query.get('limit')));
-    return page.length === 0 ? noResource : found(...page);
-  });
-  return {
-    ...h,
-    list: async (args: Record<string, unknown> = {}) => {
-      const result: Record<string, unknown> = await h.call('itflow_list_tickets', args);
-      return {
-        ...result,
-        has_more: result.has_more,
-        ids: (result.items as Ticket[]).map((row) => row.ticket_id),
-      };
-    },
-    /** Records asked for, leaving out the one-record probes for the last page. */
-    recordsRead: () =>
-      h.requests
-        .map((r) => Number(r.parsedUrl.searchParams.get('limit')))
-        .filter((limit) => limit > 1)
-        .reduce((sum, limit) => sum + limit, 0),
-  };
-}
+const itflowWith = (rows: Ticket[], beforeRequest?: (n: number, offset: number) => void) =>
+  listHarness({ tools: ticketTools, tool: 'itflow_list_tickets', prefix: 'ticket_' }, rows, beforeRequest);
 
 const range = (from: number, to: number) =>
   Array.from({ length: from - to + 1 }, (_, i) => from - i);

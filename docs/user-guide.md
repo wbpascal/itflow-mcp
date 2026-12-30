@@ -270,6 +270,23 @@ The list leaves out the Ticket body (`ticket_details`); `itflow_get_ticket` retu
 
 > **Breaking in 0.2.0:** both lists used to include the bodies.
 
+#### Finding Invoices, Quotes, Documents, and Projects
+
+These lists have one filter each, which can be combined with `client_id`:
+
+| Tool | Filter | Finds | Order |
+| --- | --- | --- | --- |
+| `itflow_list_invoices` | `invoice_status` | Invoices that are `Draft`, `Sent`, `Viewed`, `Partial`, `Paid`, `Cancelled`, or `Non-Billable` | Newest first |
+| `itflow_list_quotes` | `quote_status` | Quotes that are `Draft`, `Sent`, `Viewed`, `Accepted`, `Declined`, or `Invoiced` | Newest first |
+| `itflow_list_documents` | `document_name` | Documents whose name contains this text, ignoring case | Oldest first |
+| `itflow_list_projects` | `state` | `open` or `completed` Projects, including archived ones | Oldest first |
+
+"Overdue" is not a status in ITFlow. An Invoice is overdue when its `invoice_due` has passed and its status is `Sent`, `Viewed`, or `Partial`.
+
+As with Tickets, a filtered call searches at most 2,000 records: the newest Invoices and Quotes, but the oldest Documents and Projects. `scan_complete: false` means that the others were not searched, so pass `client_id` to narrow the search.
+
+> **Breaking in 0.2.0:** `itflow_list_invoices` and `itflow_list_quotes` used to list the oldest records first. Anything that pages through them with `offset` now gets them in the opposite order.
+
 ### IT Documentation & CMDB (`clients,docs`)
 
 - *"List all Services for Client 8 where `review_due` is true."*
@@ -286,6 +303,7 @@ The list leaves out the Ticket body (`ticket_details`); `itflow_get_ticket` retu
 ### Billing & Contracts (`clients,billing,contracts`)
 
 - *"Create a Draft Invoice for Client 5 with 2 hours of Consulting at $150 using their default tax rate, then show me the draft total and URL before sending."*
+- *"Which Invoices of Client 5 are partially paid, and which Quotes are still waiting for an answer?"*
 - *"Record a $450 check payment on Invoice 108 (reference CHK-9912) without emailing a receipt."*
 - *(With `--allow-external-actions`)* *"Send a payment reminder email with the PDF attached for Invoice 108."*
 - *"Record this month's run of the hosting Recurring Expense, and add a $2,000 Transfer from checking to savings dated today."*

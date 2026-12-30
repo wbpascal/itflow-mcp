@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { describeScan, listNewestFirst } from '../../scan.js';
 import {
   defineTool,
   isoDateSchema,
@@ -15,21 +16,29 @@ import {
   sentMethodSchema,
 } from './shared.js';
 
+/** Every status ITFlow stores. */
+const invoiceStatusSchema = z.enum(['Draft', 'Sent', 'Viewed', 'Partial', 'Paid', 'Cancelled', 'Non-Billable']);
+
 export const invoiceTools: ToolDefinition[] = [
   defineTool({
     name: 'itflow_list_invoices',
     title: 'List Invoices',
     description:
-      'List ITFlow Invoices visible to the API Key Agent (including tax breakdown fields), optionally filtered by client_id, with limit/offset pagination.',
+      `List ITFlow Invoices visible to the API Key Agent (including tax breakdown fields), newest first, optionally filtered by Client and status. ${describeScan('Invoices', 'newest')}`,
     module: 'billing',
     tier: 'read',
     inputSchema: {
       client_id: optionalClientIdSchema,
+      invoice_status: invoiceStatusSchema
+        .optional()
+        .describe('Only Invoices with this status. There is no status for overdue: compare invoice_due with today on Sent, Viewed and Partial Invoices.'),
       ...paginationSchema,
     },
     handler: async (args, { client }) =>
-      client.list('invoices/read.php', {
-        client_id: args.client_id,
+      listNewestFirst(client, 'invoices/read.php', {
+        idField: 'invoice_id',
+        query: { client_id: args.client_id },
+        matches: args.invoice_status && ((invoice) => invoice.invoice_status === args.invoice_status),
         limit: args.limit,
         offset: args.offset,
       }),

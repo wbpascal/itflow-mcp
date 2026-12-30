@@ -111,7 +111,12 @@ describe('server instructions', () => {
   });
 
   it('say not to page on after an incomplete scan, if a tool can report one', async () => {
-    expect((await connect('--modules', 'support')).text).toMatch(/scan_complete is false.*client_id/);
+    for (const module of ['support', 'docs', 'billing']) {
+      const { text } = await connect('--modules', module);
+      expect(text, module).toMatch(/scan_complete is false.*client_id/);
+      // Which records are left out depends on the list: older Tickets, but newer Documents.
+      expect(text, module).not.toMatch(/(older|newer) records were not searched/);
+    }
     expect((await connect('--modules', 'ops')).text).not.toContain('scan_complete');
   });
 

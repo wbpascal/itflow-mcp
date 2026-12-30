@@ -3,18 +3,27 @@ import type { ItflowClient, ItflowRecord, ListResult, QueryParams } from './clie
 /** Records per request, and the step in which the last page is searched for. */
 const PAGE_SIZE = 200;
 
-/** The most records one filtered call reads, not counting those read to find the last page. */
-export const MAX_SCANNED_RECORDS = 2000;
+/** The most records one filtered call reads, not counting those read to find the end. */
+const MAX_SCANNED_RECORDS = 2000;
 
-interface NewestFirstOptions {
-  /** Column with the record ID, such as "ticket_id". */
-  idField: string;
+/** Tells the assistant, in a tool description, what a filtered list may leave unsearched. */
+export function describeScan(records: string, searchedFirst: 'newest' | 'oldest'): string {
+  const unsearched = searchedFirst === 'newest' ? 'older' : 'newer';
+  return `limit and offset count matching ${records}. Filters other than client_id search at most the ${searchedFirst} ${MAX_SCANNED_RECORDS.toLocaleString('en-US')} ${records}: if scan_complete is false, ${unsearched} ones were not searched and a higher offset will not reach them, so pass client_id to narrow the search.`;
+}
+
+interface ScanOptions {
   /** Filters the endpoint supports itself, such as client_id. */
   query?: QueryParams;
   /** Filter ITFlow cannot apply. Leave it out to list every record. */
   matches?: (record: ItflowRecord) => boolean;
   limit?: number;
   offset?: number;
+}
+
+interface NewestFirstOptions extends ScanOptions {
+  /** Column with the record ID, such as "ticket_id". */
+  idField: string;
 }
 
 /**
@@ -80,6 +89,50 @@ export async function listNewestFirst(
     offset,
     has_more: results.length > wanted || unread > 0,
     ...(matches ? { scan_complete: !capped } : {}),
+    items,
+  };
+}
+
+/**
+ * Lists records in ITFlow's own order, oldest first, with a filter ITFlow cannot apply (ADR-0004).
+ * Limit, offset, `matches` and `scan_complete` work as in listNewestFirst.
+ */
+export async function listOldestFirst(
+  client: ItflowClient,
+  endpointPath: string,
+  { query, matches, limit = 50, offset = 0 }: ScanOptions,
+): Promise<ListResult> {
+  if (!matches) return client.list(endpointPath, { ...query, limit, offset });
+
+  const read = async (start: number, size: number) =>
+    (await client.list(endpointPath, { ...query, limit: size, offset: start })).items;
+
+  const wanted = offset + limit;
+  const results: ItflowRecord[] = [];
+  let scanned = 0;
+  let unread = true;
+
+  while (unread && results.length < wanted && scanned < MAX_SCANNED_RECORDS) {
+    const size = Math.min(PAGE_SIZE, MAX_SCANNED_RECORDS - scanned);
+    const records = await read(scanned, size);
+    results.push(...records.filter(matches));
+    scanned += records.length;
+    unread = records.length === size;
+  }
+
+  if (unread && results.length <= wanted) {
+    // The records may end exactly where the scan stopped.
+    unread = (await read(scanned, 1)).length > 0;
+  }
+  const capped = unread && results.length < wanted;
+
+  const items = results.slice(offset, wanted);
+  return {
+    count: items.length,
+    limit,
+    offset,
+    has_more: results.length > wanted || unread,
+    scan_complete: !capped,
     items,
   };
 }

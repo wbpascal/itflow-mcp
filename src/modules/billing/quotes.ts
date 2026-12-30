@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { describeScan, listNewestFirst } from '../../scan.js';
 import {
   defineTool,
   isoDateSchema,
@@ -28,21 +29,29 @@ const quoteRecurringMappingSchema = z
   })
   .optional();
 
+/** Every status ITFlow stores. */
+const quoteStatusSchema = z.enum(['Draft', 'Sent', 'Viewed', 'Accepted', 'Declined', 'Invoiced']);
+
 export const quoteTools: ToolDefinition[] = [
   defineTool({
     name: 'itflow_list_quotes',
     title: 'List Quotes',
     description:
-      'List ITFlow Quotes visible to the API Key Agent (including tax breakdown fields), optionally filtered by client_id.',
+      `List ITFlow Quotes visible to the API Key Agent (including tax breakdown fields), newest first, optionally filtered by Client and status. ${describeScan('Quotes', 'newest')}`,
     module: 'billing',
     tier: 'read',
     inputSchema: {
       client_id: optionalClientIdSchema,
+      quote_status: quoteStatusSchema
+        .optional()
+        .describe('Only Quotes with this status.'),
       ...paginationSchema,
     },
     handler: async (args, { client }) =>
-      client.list('quotes/read.php', {
-        client_id: args.client_id,
+      listNewestFirst(client, 'quotes/read.php', {
+        idField: 'quote_id',
+        query: { client_id: args.client_id },
+        matches: args.quote_status && ((quote) => quote.quote_status === args.quote_status),
         limit: args.limit,
         offset: args.offset,
       }),

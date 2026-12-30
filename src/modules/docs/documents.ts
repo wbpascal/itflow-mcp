@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { describeScan, listOldestFirst } from '../../scan.js';
 import {
   defineTool,
   omitFields,
@@ -38,22 +39,33 @@ export const documentTools: ToolDefinition[] = [
     name: 'itflow_list_documents',
     title: 'List Documents',
     description:
-      `List active (non-archived) ITFlow Documents visible to the API Key Agent, optionally filtering by client_id, with limit/offset pagination. Leaves out the Document body (${BODY_FIELDS.join(', ')}): use itflow_get_document to read it.`,
+      `List active (non-archived) ITFlow Documents visible to the API Key Agent, oldest first, optionally filtered by Client and name. ${describeScan('Documents', 'oldest')} Leaves out the Document body (${BODY_FIELDS.join(', ')}): use itflow_get_document to read it.`,
     module: 'docs',
     tier: 'read',
     inputSchema: {
       client_id: optionalClientIdSchema,
+      document_name: z
+        .string()
+        .min(1)
+        .optional()
+        .describe('Only Documents whose name contains this text, ignoring case.'),
       ...paginationSchema,
     },
-    handler: async (args, { client }) =>
-      omitFields(
-        await client.list('documents/read.php', {
-          client_id: args.client_id,
+    handler: async (args, { client }) => {
+      const name = args.document_name?.toLowerCase();
+      return omitFields(
+        await listOldestFirst(client, 'documents/read.php', {
+          query: { client_id: args.client_id },
+          matches:
+            name === undefined
+              ? undefined
+              : (document) => String(document.document_name ?? '').toLowerCase().includes(name),
           limit: args.limit,
           offset: args.offset,
         }),
         BODY_FIELDS,
-      ),
+      );
+    },
   }),
 
   defineTool({
