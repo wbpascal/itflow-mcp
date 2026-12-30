@@ -157,17 +157,17 @@ Clients that load tools on demand work better with the default profile, because 
 | MCP client | Loads tools on demand | Use `core` | Source |
 | --- | --- | --- | --- |
 | Claude Code | Yes, by default | No | [docs](https://code.claude.com/docs/en/mcp) |
-| claude.ai chat | Yes, with "Only when a chat needs them" selected | Only without that setting | [issue](https://github.com/anthropics/claude-ai-mcp/issues/401) |
-| VS Code Copilot | Yes for recent Claude models; rolled out to GPT-5.4 and 5.5, initially opt-in | Only with other models | [1.118 notes](https://github.com/microsoft/vscode-docs/blob/main/release-notes/v1_118.md) |
-| VS Code with your own model key | No, capped at 128 tools | **Yes** | [PR](https://github.com/microsoft/vscode/pull/339184) |
-| Codex | Can defer tools; default behavior not confirmed | If your context fills up | [config reference](https://developers.openai.com/codex/config-reference) |
+| claude.ai chat | Yes, with "Only when a chat needs them" selected | Only without that setting | [docs](https://claude.com/docs/connectors/getting-started) |
+| VS Code Copilot | Yes for Claude 4.5 or newer and GPT-5.4 or newer | Only with other models | [source](https://github.com/microsoft/vscode/blob/1.151.1/extensions/copilot/src/platform/endpoint/common/chatModelCapabilities.ts) |
+| VS Code with your own model key | Only above 128 tools | **Yes** | [source](https://github.com/microsoft/vscode/blob/1.151.1/src/vs/platform/agentHost/node/copilot/copilotSessionLauncher.ts) |
+| Codex | Yes, with models that support tool search (all it currently lists) | No | [source](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/features/src/lib.rs) |
 | Cursor (its site now says "Grok Build") | Yes | No | [blog](https://cursor.com/blog/dynamic-context-discovery) |
 | Antigravity | Yes, by default | No | [docs](https://antigravity.google/docs/mcp) |
 | OpenCode | Yes, through Code Mode by default | No | [docs](https://opencode.ai/docs/mcp-servers/) |
 | Cline | No, per a third-party test | **Yes** | [PR](https://github.com/scrapingrabbit/scrapingrabbit-mcp/pull/31) |
 | Zed | No, per a third-party reading of its source | **Yes** | [PR](https://github.com/scrapingrabbit/scrapingrabbit-mcp/pull/31) |
-| Gemini CLI | Reported no; not confirmed | **Yes** | [blog](https://blog.mornati.net/your-mcp-input-context-which-ides-lazy-load-and-how-leanproxy-keeps-it-flat/), [PR](https://github.com/scrapingrabbit/scrapingrabbit-mcp/pull/31) |
-| Windsurf (now Devin Desktop) | Reported no, with a 100-tool cap; may be outdated | **Yes** | [blog](https://blog.mornati.net/your-mcp-input-context-which-ides-lazy-load-and-how-leanproxy-keeps-it-flat/) |
+| Gemini CLI | No sign of it in its docs or source | **Yes** | [docs](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md) |
+| Devin Desktop (formerly Windsurf) and Devin CLI | Appears so: the agent looks tools up with `mcp_list_tools` | If your context fills up | [changelog](https://docs.devin.ai/cli/changelog/stable) |
 
 ---
 
